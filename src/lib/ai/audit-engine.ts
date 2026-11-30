@@ -201,13 +201,23 @@ Respond ONLY with valid JSON matching:
 }`;
 }
 
+function cleanEnv(value: string | undefined): string {
+  return (value ?? "").trim().replace(/^["']|["']$/g, "");
+}
+
+function isConfiguredKey(value: string | undefined): boolean {
+  const cleaned = cleanEnv(value).toLowerCase();
+  if (!cleaned) return false;
+  return !["na", "n/a", "none", "null", "false", "unset"].includes(cleaned);
+}
+
 async function callGemini(prompt: string): Promise<string> {
-  const apiKey = process.env.GEMINI_API_KEY?.trim();
-  const model = process.env.GEMINI_MODEL?.trim() || "gemini-2.5-flash";
+  const apiKey = cleanEnv(process.env.GEMINI_API_KEY);
+  const model = cleanEnv(process.env.GEMINI_MODEL) || "gemini-2.5-flash";
   if (!apiKey) throw new Error("GEMINI_API_KEY is not set");
 
   const res = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`,
+    `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`,
     {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -234,8 +244,8 @@ async function callGemini(prompt: string): Promise<string> {
 }
 
 async function callOpenAI(prompt: string): Promise<string> {
-  const apiKey = process.env.OPENAI_API_KEY?.trim();
-  const model = process.env.OPENAI_MODEL?.trim() || "gpt-4o-mini";
+  const apiKey = cleanEnv(process.env.OPENAI_API_KEY);
+  const model = cleanEnv(process.env.OPENAI_MODEL) || "gpt-4o-mini";
   if (!apiKey) throw new Error("OPENAI_API_KEY is not set");
 
   const res = await fetch("https://api.openai.com/v1/chat/completions", {
@@ -270,19 +280,12 @@ async function callOpenAI(prompt: string): Promise<string> {
   return text;
 }
 
-function isConfiguredKey(value: string | undefined): boolean {
-  if (!value) return false;
-  const cleaned = value.trim().replace(/^["']|["']$/g, "").toLowerCase();
-  if (!cleaned) return false;
-  return !["na", "n/a", "none", "null", "false", "unset"].includes(cleaned);
-}
-
 export async function generateAuditTasks(
   crawl: CrawlResult,
   gsc: GscPageData | null,
   pageSpeed: PageSpeedData | null
 ): Promise<{ tasks: GeneratedTask[]; source: "ai" | "baseline" }> {
-  const provider = (process.env.AI_PROVIDER || "gemini").toLowerCase();
+  const provider = (cleanEnv(process.env.AI_PROVIDER) || "gemini").toLowerCase();
   const hasGemini = isConfiguredKey(process.env.GEMINI_API_KEY);
   const hasOpenAI = isConfiguredKey(process.env.OPENAI_API_KEY);
 
@@ -294,15 +297,29 @@ export async function generateAuditTasks(
   }
 
   const prompt = buildAuditPrompt(crawl, gsc, pageSpeed);
-  const rawJson =
-    provider === "openai" && hasOpenAI
-      ? await callOpenAI(prompt)
-      : hasGemini
-        ? await callGemini(prompt)
-        : await callOpenAI(prompt);
+  const runners: (() => Promise<string>)[] =
+    provider === "openai"
+      ? [
+          ...(hasOpenAI ? [() => callOpenAI(prompt)] : []),
+          ...(hasGemini ? [() => callGemini(prompt)] : []),
+        ]
+      : [
+          ...(hasGemini ? [() => callGemini(prompt)] : []),
+          ...(hasOpenAI ? [() => callOpenAI(prompt)] : []),
+        ];
 
-  const parsed = AuditOutputSchema.parse(JSON.parse(rawJson));
-  return { tasks: parsed.tasks, source: "ai" };
+  let lastError: unknown;
+  for (const run of runners) {
+    try {
+      const rawJson = await run();
+      const parsed = AuditOutputSchema.parse(JSON.parse(rawJson));
+      return { tasks: parsed.tasks, source: "ai" };
+    } catch (err) {
+      lastError = err;
+    }
+  }
+
+  throw lastError instanceof Error ? lastError : new Error("AI audit failed");
 }
 
 export type { VerificationRule };
