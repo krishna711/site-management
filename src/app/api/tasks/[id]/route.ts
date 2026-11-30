@@ -1,0 +1,38 @@
+import { eq } from "drizzle-orm";
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import { db } from "@/db";
+import { tasks } from "@/db/schema";
+
+const UpdateTaskSchema = z.object({
+  status: z.enum([
+    "open",
+    "in_progress",
+    "implemented",
+    "verified",
+    "failed",
+    "dismissed",
+  ]),
+});
+
+export async function PATCH(
+  req: Request,
+  context: { params: Promise<{ id: string }> }
+) {
+  try {
+    const { id } = await context.params;
+    const taskId = Number(id);
+    if (!Number.isInteger(taskId) || taskId <= 0) {
+      return NextResponse.json({ error: "Invalid task id" }, { status: 400 });
+    }
+
+    const body = await req.json();
+    const { status } = UpdateTaskSchema.parse(body);
+
+    await db.update(tasks).set({ status }).where(eq(tasks.id, taskId));
+    return NextResponse.json({ ok: true, status });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Update failed";
+    return NextResponse.json({ error: message }, { status: 400 });
+  }
+}
