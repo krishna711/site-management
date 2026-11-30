@@ -270,14 +270,21 @@ async function callOpenAI(prompt: string): Promise<string> {
   return text;
 }
 
+function isConfiguredKey(value: string | undefined): boolean {
+  if (!value) return false;
+  const cleaned = value.trim().replace(/^["']|["']$/g, "").toLowerCase();
+  if (!cleaned) return false;
+  return !["na", "n/a", "none", "null", "false", "unset"].includes(cleaned);
+}
+
 export async function generateAuditTasks(
   crawl: CrawlResult,
   gsc: GscPageData | null,
   pageSpeed: PageSpeedData | null
 ): Promise<{ tasks: GeneratedTask[]; source: "ai" | "baseline" }> {
   const provider = (process.env.AI_PROVIDER || "gemini").toLowerCase();
-  const hasGemini = Boolean(process.env.GEMINI_API_KEY?.trim());
-  const hasOpenAI = Boolean(process.env.OPENAI_API_KEY?.trim());
+  const hasGemini = isConfiguredKey(process.env.GEMINI_API_KEY);
+  const hasOpenAI = isConfiguredKey(process.env.OPENAI_API_KEY);
 
   if (!hasGemini && !hasOpenAI) {
     return {
