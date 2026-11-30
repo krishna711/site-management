@@ -61,7 +61,7 @@ DATABASE_URL="mysql://cpuser_seouser:YOUR_PASSWORD@localhost:3306/cpuser_seomgmt
 # AI Provider ("gemini" or "openai")
 AI_PROVIDER="gemini"
 GEMINI_API_KEY="your-gemini-api-key"
-GEMINI_MODEL="gemini-2.5-flash"
+GEMINI_MODEL="gemini-3.8-flash"
 
 # Optional: OpenAI
 # OPENAI_API_KEY=""

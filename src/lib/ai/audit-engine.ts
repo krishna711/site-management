@@ -213,7 +213,7 @@ function isConfiguredKey(value: string | undefined): boolean {
 
 async function callGemini(prompt: string): Promise<string> {
   const apiKey = cleanEnv(process.env.GEMINI_API_KEY);
-  const model = cleanEnv(process.env.GEMINI_MODEL) || "gemini-2.5-flash";
+  const model = cleanEnv(process.env.GEMINI_MODEL) || "gemini-3.8-flash";
   if (!apiKey) throw new Error("GEMINI_API_KEY is not set");
 
   const res = await fetch(
