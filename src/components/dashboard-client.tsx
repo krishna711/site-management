@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   CheckCircle2,
@@ -105,10 +105,25 @@ export function DashboardClient() {
   const [newGsc, setNewGsc] = useState("");
   const [savingProject, setSavingProject] = useState(false);
 
-  // Scan URL state
+  // Scan URL / List / Sitemap state
+  const [scanMode, setScanMode] = useState<"single" | "list" | "sitemap">(
+    "single"
+  );
   const [scanProjectId, setScanProjectId] = useState<string>("");
   const [scanUrl, setScanUrl] = useState("");
+  const [urlListText, setUrlListText] = useState("");
+  const [sitemapUrl, setSitemapUrl] = useState("");
+  const [sitemapUrls, setSitemapUrls] = useState<string[]>([]);
+  const [sitemapCursor, setSitemapCursor] = useState(0);
+  const [loadingSitemap, setLoadingSitemap] = useState(false);
   const [scanning, setScanning] = useState(false);
+  const [batchProgress, setBatchProgress] = useState<{
+    done: number;
+    total: number;
+    tasksCreated: number;
+    failed: number;
+  } | null>(null);
+  const stopBatchRef = useRef(false);
 
   // Per-task action states
   const [verifyingId, setVerifyingId] = useState<number | null>(null);
@@ -298,6 +313,106 @@ export function DashboardClient() {
     setTimeout(() => setCopiedId(null), 1500);
   }
 
+  async function runBatchLoop(urlsToScan: string[], onBatchDone?: (count: number) => void) {
+    if (!scanProjectId || urlsToScan.length === 0) return;
+    setScanning(true);
+    stopBatchRef.current = false;
+    setBanner(null);
+
+    let done = 0;
+    let tasksCreated = 0;
+    let failed = 0;
+    setBatchProgress({ done: 0, total: urlsToScan.length, tasksCreated: 0, failed: 0 });
+
+    try {
+      for (let i = 0; i < urlsToScan.length; i += 10) {
+        if (stopBatchRef.current) break;
+        const batch = urlsToScan.slice(i, i + 10);
+        const res = await fetch(`/api/projects/${scanProjectId}/scan-batch`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ urls: batch }),
+        });
+        const json = await res.json();
+        if (!res.ok) throw new Error(json.error || "Batch scan failed");
+
+        done += json.processed ?? batch.length;
+        tasksCreated += json.tasksCreated ?? 0;
+        failed += json.failed ?? 0;
+        setBatchProgress({
+          done,
+          total: urlsToScan.length,
+          tasksCreated,
+          failed,
+        });
+        onBatchDone?.(batch.length);
+        await loadData();
+      }
+
+      setBanner({
+        type: failed > 0 && tasksCreated === 0 ? "err" : "ok",
+        text: `Batch scan finished: ${done}/${urlsToScan.length} URLs processed, ${tasksCreated} tasks created${failed > 0 ? `, ${failed} failed` : ""}.`,
+      });
+    } catch (err) {
+      setBanner({
+        type: "err",
+        text: err instanceof Error ? err.message : "Batch scan failed",
+      });
+    } finally {
+      setScanning(false);
+    }
+  }
+
+  async function handleLoadSitemap(e: React.FormEvent) {
+    e.preventDefault();
+    if (!scanProjectId) return;
+    setLoadingSitemap(true);
+    setBanner(null);
+    try {
+      const res = await fetch(`/api/projects/${scanProjectId}/sitemap`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sitemapUrl: sitemapUrl.trim() }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "Failed to load sitemap");
+      setSitemapUrls(json.urls ?? []);
+      setSitemapCursor(0);
+      setSitemapUrl(json.sitemapUrl || sitemapUrl);
+      setBanner({
+        type: "ok",
+        text: `Loaded ${json.totalFound} URLs from ${json.sitemapUrl}`,
+      });
+    } catch (err) {
+      setBanner({
+        type: "err",
+        text: err instanceof Error ? err.message : "Sitemap load failed",
+      });
+    } finally {
+      setLoadingSitemap(false);
+    }
+  }
+
+  async function handleScanUrlList(e: React.FormEvent) {
+    e.preventDefault();
+    const urls = Array.from(
+      new Set(
+        urlListText
+          .split(/\r?\n/)
+          .map((u) => u.trim())
+          .filter((u) => u.startsWith("http://") || u.startsWith("https://"))
+      )
+    );
+    if (urls.length === 0) {
+      setBanner({
+        type: "err",
+        text: "Enter at least one valid http(s) URL (one per line).",
+      });
+      return;
+    }
+    await runBatchLoop(urls);
+  }
+
   function handleExportPdf() {
     const params = new URLSearchParams();
     if (projectFilter !== "all") params.set("projectId", projectFilter);
@@ -433,56 +548,240 @@ export function DashboardClient() {
         </form>
       )}
 
-      {/* Quick Scan & AI Audit Bar */}
-      <form
-        onSubmit={handleScanUrl}
-        className="mb-8 flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:flex-row sm:items-center"
-      >
-        <div className="flex items-center gap-2 text-base font-medium text-slate-700 dark:text-slate-200">
-          <Sparkles className="h-5 w-5 text-indigo-600 dark:text-indigo-400" />
-          <span>AI Page Audit:</span>
+      {/* AI Page Audit: Single URL / URL List / XML Sitemap */}
+      <div className="mb-8 rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="flex items-center gap-2 text-base font-medium text-slate-700 dark:text-slate-200">
+              <Sparkles className="h-5 w-5 text-indigo-600 dark:text-indigo-400" />
+              <span>AI Site &amp; Page Audit</span>
+            </div>
+            <select
+              value={scanProjectId}
+              onChange={(e) => {
+                setScanProjectId(e.target.value);
+                setSitemapUrls([]);
+                setSitemapCursor(0);
+              }}
+              className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-base text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+            >
+              {projects.length === 0 ? (
+                <option value="">Add a site first</option>
+              ) : (
+                projects.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name} ({p.domain})
+                  </option>
+                ))
+              )}
+            </select>
+          </div>
+
+          <div className="flex rounded-lg border border-slate-200 bg-slate-100 p-1 dark:border-slate-700 dark:bg-slate-800">
+            {(
+              [
+                { id: "single", label: "Single URL" },
+                { id: "list", label: "URL List" },
+                { id: "sitemap", label: "XML Sitemap (10/batch)" },
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setScanMode(tab.id)}
+                className={`rounded-md px-3 py-1 text-sm font-medium transition ${
+                  scanMode === tab.id
+                    ? "bg-white text-slate-900 shadow-sm dark:bg-slate-900 dark:text-slate-100"
+                    : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200"
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
         </div>
-        <select
-          value={scanProjectId}
-          onChange={(e) => setScanProjectId(e.target.value)}
-          className="rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-base text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
-        >
-          {projects.length === 0 ? (
-            <option value="">Add a site first</option>
-          ) : (
-            projects.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name} ({p.domain})
-              </option>
-            ))
-          )}
-        </select>
-        <input
-          type="url"
-          required
-          placeholder="https://example.com/target-page/"
-          value={scanUrl}
-          onChange={(e) => setScanUrl(e.target.value)}
-          className="flex-1 rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-base text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
-        />
-        <button
-          type="submit"
-          disabled={scanning || projects.length === 0}
-          className="inline-flex items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 py-2.5 text-base font-medium text-white hover:bg-indigo-500 disabled:opacity-50"
-        >
-          {scanning ? (
-            <>
-              <Loader2 className="h-4 w-4 animate-spin" />
-              Scanning &amp; Auditing...
-            </>
-          ) : (
-            <>
-              <Search className="h-4 w-4" />
-              Scan &amp; Suggest Tasks
-            </>
-          )}
-        </button>
-      </form>
+
+        {scanMode === "single" && (
+          <form
+            onSubmit={handleScanUrl}
+            className="flex flex-col gap-3 sm:flex-row sm:items-center"
+          >
+            <input
+              type="url"
+              required
+              placeholder="https://example.com/target-page/"
+              value={scanUrl}
+              onChange={(e) => setScanUrl(e.target.value)}
+              className="flex-1 rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-base text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+            />
+            <button
+              type="submit"
+              disabled={scanning || projects.length === 0}
+              className="inline-flex items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 py-2.5 text-base font-medium text-white hover:bg-indigo-500 disabled:opacity-50"
+            >
+              {scanning ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Scanning &amp; Auditing...
+                </>
+              ) : (
+                <>
+                  <Search className="h-4 w-4" />
+                  Scan &amp; Suggest Tasks
+                </>
+              )}
+            </button>
+          </form>
+        )}
+
+        {scanMode === "list" && (
+          <form onSubmit={handleScanUrlList} className="space-y-3">
+            <textarea
+              rows={4}
+              placeholder={"https://example.com/\nhttps://example.com/services/\nhttps://example.com/contact/"}
+              value={urlListText}
+              onChange={(e) => setUrlListText(e.target.value)}
+              className="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-base text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+            />
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-sm text-slate-500 dark:text-slate-400">
+                Paste one URL per line. Automatically scans in batches of 10.
+              </span>
+              <div className="flex items-center gap-2">
+                {scanning && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      stopBatchRef.current = true;
+                    }}
+                    className="rounded-lg border border-rose-300 px-3 py-2 text-sm font-medium text-rose-700 hover:bg-rose-50 dark:border-rose-800 dark:text-rose-300"
+                  >
+                    Stop
+                  </button>
+                )}
+                <button
+                  type="submit"
+                  disabled={scanning || projects.length === 0}
+                  className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2.5 text-base font-medium text-white hover:bg-indigo-500 disabled:opacity-50"
+                >
+                  {scanning ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      Scanning Batch...
+                    </>
+                  ) : (
+                    <>
+                      <Search className="h-4 w-4" />
+                      Scan URL List (10/batch)
+                    </>
+                  )}
+                </button>
+              </div>
+            </div>
+          </form>
+        )}
+
+        {scanMode === "sitemap" && (
+          <div className="space-y-3">
+            <form
+              onSubmit={handleLoadSitemap}
+              className="flex flex-col gap-3 sm:flex-row sm:items-center"
+            >
+              <input
+                type="url"
+                placeholder="Optional: https://example.com/sitemaps.xml (leave blank to auto-detect)"
+                value={sitemapUrl}
+                onChange={(e) => setSitemapUrl(e.target.value)}
+                className="flex-1 rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-base text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+              />
+              <button
+                type="submit"
+                disabled={loadingSitemap || scanning || projects.length === 0}
+                className="inline-flex items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-base font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+              >
+                {loadingSitemap ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    Loading Sitemap...
+                  </>
+                ) : (
+                  "Load Sitemap"
+                )}
+              </button>
+            </form>
+
+            {sitemapUrls.length > 0 && (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50 p-3 dark:border-slate-700 dark:bg-slate-800/60">
+                <div className="text-sm text-slate-700 dark:text-slate-300">
+                  Found <strong>{sitemapUrls.length}</strong> URLs · Scanned{" "}
+                  <strong>{sitemapCursor}</strong> / {sitemapUrls.length}
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  {scanning && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        stopBatchRef.current = true;
+                      }}
+                      className="rounded-lg border border-rose-300 px-3 py-1.5 text-sm font-medium text-rose-700 hover:bg-rose-50 dark:border-rose-800 dark:text-rose-300"
+                    >
+                      Stop
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    disabled={scanning || sitemapCursor >= sitemapUrls.length}
+                    onClick={() =>
+                      runBatchLoop(
+                        sitemapUrls.slice(sitemapCursor, sitemapCursor + 10),
+                        (count) => setSitemapCursor((c) => c + count)
+                      )
+                    }
+                    className="rounded-lg bg-indigo-600 px-3.5 py-2 text-sm font-medium text-white hover:bg-indigo-500 disabled:opacity-50"
+                  >
+                    Scan Next 10 URLs
+                  </button>
+                  <button
+                    type="button"
+                    disabled={scanning || sitemapCursor >= sitemapUrls.length}
+                    onClick={() =>
+                      runBatchLoop(
+                        sitemapUrls.slice(sitemapCursor),
+                        (count) => setSitemapCursor((c) => c + count)
+                      )
+                    }
+                    className="rounded-lg bg-slate-900 px-3.5 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-50 dark:bg-slate-700"
+                  >
+                    Scan Remaining (10/batch)
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {batchProgress && (
+          <div className="mt-3 space-y-1.5">
+            <div className="flex justify-between text-sm text-slate-600 dark:text-slate-400">
+              <span>
+                Batch progress: {batchProgress.done} / {batchProgress.total} URLs
+              </span>
+              <span>
+                {batchProgress.tasksCreated} tasks created
+                {batchProgress.failed > 0 ? ` · ${batchProgress.failed} failed` : ""}
+              </span>
+            </div>
+            <div className="h-2 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
+              <div
+                className="h-full bg-indigo-600 transition-all"
+                style={{
+                  width: `${Math.round((batchProgress.done / Math.max(batchProgress.total, 1)) * 100)}%`,
+                }}
+              />
+            </div>
+          </div>
+        )}
+      </div>
 
       {/* Summary Cards */}
       <div className="mb-6 grid grid-cols-2 gap-4 sm:grid-cols-4">

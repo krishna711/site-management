@@ -1,0 +1,99 @@
+import * as cheerio from "cheerio";
+
+const MAX_CHILD_SITEMAPS = 20;
+const MAX_URLS = 500;
+
+async function fetchXml(url: string): Promise<string | null> {
+  try {
+    const res = await fetch(url, {
+      redirect: "follow",
+      signal: AbortSignal.timeout(15000),
+      headers: {
+        "User-Agent": "SEOManagementBot/1.0",
+        Accept: "application/xml,text/xml,text/plain,*/*",
+      },
+    });
+    if (!res.ok) return null;
+    const text = await res.text();
+    if (!text.includes("<loc>")) return null;
+    return text;
+  } catch {
+    return null;
+  }
+}
+
+function parseLocs(xml: string): { sitemaps: string[]; urls: string[] } {
+  const $ = cheerio.load(xml, { xmlMode: true });
+  const sitemaps: string[] = [];
+  const urls: string[] = [];
+
+  $("sitemap > loc").each((_, el) => {
+    const loc = $(el).text().trim();
+    if (loc.startsWith("http")) sitemaps.push(loc);
+  });
+
+  $("url > loc").each((_, el) => {
+    const loc = $(el).text().trim();
+    if (loc.startsWith("http")) urls.push(loc);
+  });
+
+  return { sitemaps, urls };
+}
+
+export async function discoverSitemapUrls(
+  domain: string,
+  explicitSitemapUrl?: string
+): Promise<{ sitemapUrl: string; urls: string[] }> {
+  const candidates = explicitSitemapUrl?.trim()
+    ? [explicitSitemapUrl.trim()]
+    : [
+        `https://${domain}/sitemaps.xml`, // SEOPress default
+        `https://${domain}/sitemap_index.xml`,
+        `https://${domain}/wp-sitemap.xml`,
+        `https://${domain}/sitemap.xml`,
+      ];
+
+  let foundSitemapUrl = "";
+  let rootXml: string | null = null;
+
+  for (const candidate of candidates) {
+    const xml = await fetchXml(candidate);
+    if (xml) {
+      foundSitemapUrl = candidate;
+      rootXml = xml;
+      break;
+    }
+  }
+
+  if (!rootXml || !foundSitemapUrl) {
+    throw new Error(
+      explicitSitemapUrl
+        ? `Could not fetch a valid XML sitemap at ${explicitSitemapUrl}`
+        : `No XML sitemap found on ${domain} (checked /sitemaps.xml, /sitemap_index.xml, /wp-sitemap.xml, /sitemap.xml)`
+    );
+  }
+
+  const collected = new Set<string>();
+  const rootParsed = parseLocs(rootXml);
+
+  for (const u of rootParsed.urls) {
+    if (collected.size >= MAX_URLS) break;
+    collected.add(u);
+  }
+
+  for (const childUrl of rootParsed.sitemaps.slice(0, MAX_CHILD_SITEMAPS)) {
+    if (collected.size >= MAX_URLS) break;
+    const childXml = await fetchXml(childUrl);
+    if (!childXml) continue;
+    const childParsed = parseLocs(childXml);
+    for (const u of childParsed.urls) {
+      if (collected.size >= MAX_URLS) break;
+      collected.add(u);
+    }
+  }
+
+  return {
+    sitemapUrl: foundSitemapUrl,
+    urls: Array.from(collected),
+  };
+}
