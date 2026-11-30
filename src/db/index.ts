@@ -9,19 +9,42 @@ const globalForDb = globalThis as unknown as {
   drizzleDb?: DbInstance;
 };
 
+function resolvePoolOptions(): mysql.PoolOptions {
+  if (process.env.DATABASE_URL) {
+    return {
+      uri: process.env.DATABASE_URL,
+      waitForConnections: true,
+      connectionLimit: 10,
+      queueLimit: 0,
+    };
+  }
+
+  const host = process.env.DB_HOST;
+  const user = process.env.DB_USER;
+  const database = process.env.DB_NAME;
+
+  if (host && user && database) {
+    return {
+      host,
+      port: Number(process.env.DB_PORT || "3306"),
+      user,
+      password: process.env.DB_PASSWORD || "",
+      database,
+      waitForConnections: true,
+      connectionLimit: 10,
+      queueLimit: 0,
+    };
+  }
+
+  throw new Error(
+    "Database not configured: set DATABASE_URL or DB_HOST/DB_USER/DB_NAME"
+  );
+}
+
 function getDb(): DbInstance {
   if (!globalForDb.drizzleDb) {
-    const url = process.env.DATABASE_URL;
-    if (!url) {
-      throw new Error("DATABASE_URL environment variable is not set");
-    }
     if (!globalForDb.mysqlPool) {
-      globalForDb.mysqlPool = mysql.createPool({
-        uri: url,
-        waitForConnections: true,
-        connectionLimit: 10,
-        queueLimit: 0,
-      });
+      globalForDb.mysqlPool = mysql.createPool(resolvePoolOptions());
     }
     globalForDb.drizzleDb = drizzle(globalForDb.mysqlPool, {
       schema,
