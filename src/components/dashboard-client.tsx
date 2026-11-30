@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   Copy,
   ExternalLink,
+  FileDown,
   Globe,
   Loader2,
   Plus,
@@ -252,6 +253,15 @@ export function DashboardClient() {
     setTimeout(() => setCopiedId(null), 1500);
   }
 
+  function handleExportPdf() {
+    const params = new URLSearchParams();
+    if (projectFilter !== "all") params.set("projectId", projectFilter);
+    if (pillarFilter !== "all") params.set("pillar", pillarFilter);
+    if (priorityFilter !== "all") params.set("priority", priorityFilter);
+    if (statusFilter !== "all") params.set("status", statusFilter);
+    window.open(`/report?${params.toString()}`, "_blank", "noopener,noreferrer");
+  }
+
   return (
     <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
       {/* Header */}
@@ -265,7 +275,15 @@ export function DashboardClient() {
             AI-grounded suggestions &amp; live implementation verification
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            onClick={handleExportPdf}
+            disabled={tasks.length === 0}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+          >
+            <FileDown className="h-4 w-4" />
+            Export PDF
+          </button>
           <button
             onClick={loadData}
             className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
