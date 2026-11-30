@@ -133,3 +133,8 @@ npx drizzle-kit push
 npm run build
 ```
 Then click **Restart** in **cPanel → Setup Node.js App**.
+
+  const host = process.env.DB_HOST || "localhost";
+  const port = process.env.DB_PORT || "3306";
+  const user = encodeURIComponent(process.env.DB_USER || "");
+  const password = encodeURIComponent(process.env.DB_PASSWORD || "");
