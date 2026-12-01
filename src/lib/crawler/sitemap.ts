@@ -40,6 +40,30 @@ function parseLocs(xml: string): { sitemaps: string[]; urls: string[] } {
   return { sitemaps, urls };
 }
 
+/**
+ * Prioritize WordPress sitemaps:
+ * 0 = Pages, 1 = Custom Post Types, 2 = Blog Posts, 3 = Taxonomies / Authors
+ */
+function getSitemapPriority(sitemapUrl: string): number {
+  const lower = sitemapUrl.toLowerCase();
+  if (
+    /\/page[-_]sitemap|posts-page-|\/page\d*\.xml/.test(lower)
+  ) {
+    return 0;
+  }
+  if (
+    /\/(category|post_tag|tag|author|users|taxonomies)[-_]?/.test(lower)
+  ) {
+    return 3;
+  }
+  if (
+    /\/post[-_]sitemap|posts-post-|\/post\d*\.xml/.test(lower)
+  ) {
+    return 2;
+  }
+  return 1;
+}
+
 export async function discoverSitemapUrls(
   domain: string,
   explicitSitemapUrl?: string
@@ -81,7 +105,11 @@ export async function discoverSitemapUrls(
     collected.add(u);
   }
 
-  for (const childUrl of rootParsed.sitemaps.slice(0, MAX_CHILD_SITEMAPS)) {
+  const prioritizedSitemaps = [...rootParsed.sitemaps].sort(
+    (a, b) => getSitemapPriority(a) - getSitemapPriority(b)
+  );
+
+  for (const childUrl of prioritizedSitemaps.slice(0, MAX_CHILD_SITEMAPS)) {
     if (collected.size >= MAX_URLS) break;
     const childXml = await fetchXml(childUrl);
     if (!childXml) continue;
