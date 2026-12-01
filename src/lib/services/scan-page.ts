@@ -115,5 +115,8 @@ export async function scanAndAuditPage(projectId: number, rawUrl: string) {
     tasksCreated: insertedTasks.length,
     statusCode: crawl.statusCode,
     performanceScore: pageSpeed?.performanceScore ?? null,
+    gscConnected: Boolean(gsc),
+    gscClicks: gsc?.clicks ?? 0,
+    gscImpressions: gsc?.impressions ?? 0,
   };
 }

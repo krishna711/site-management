@@ -268,9 +268,12 @@ export function DashboardClient() {
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || "Scan failed");
+      const gscNote = json.gscConnected
+        ? ` · GSC: ${json.gscClicks} clicks / ${json.gscImpressions} impr`
+        : "";
       setBanner({
         type: "ok",
-        text: `Scanned ${json.url} (${json.source.toUpperCase()}) — created ${json.tasksCreated} tasks.`,
+        text: `Scanned ${json.url} (${json.source.toUpperCase()}) — created ${json.tasksCreated} tasks${gscNote}.`,
       });
       setScanUrl("");
       await loadData();
