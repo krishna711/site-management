@@ -23,7 +23,7 @@ export async function fetchPageSpeed(
 
   try {
     const res = await fetch(endpoint.toString(), {
-      signal: AbortSignal.timeout(45000),
+      signal: AbortSignal.timeout(15000),
     });
     if (!res.ok) {
       console.warn(`PageSpeed API returned ${res.status}`);

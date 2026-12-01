@@ -122,6 +122,7 @@ export function DashboardClient() {
     total: number;
     tasksCreated: number;
     failed: number;
+    currentUrl?: string;
   } | null>(null);
   const stopBatchRef = useRef(false);
 
@@ -313,7 +314,10 @@ export function DashboardClient() {
     setTimeout(() => setCopiedId(null), 1500);
   }
 
-  async function runBatchLoop(urlsToScan: string[], onBatchDone?: (count: number) => void) {
+  async function runBatchLoop(
+    urlsToScan: string[],
+    onUrlDone?: (count: number) => void
+  ) {
     if (!scanProjectId || urlsToScan.length === 0) return;
     setScanning(true);
     stopBatchRef.current = false;
@@ -322,41 +326,68 @@ export function DashboardClient() {
     let done = 0;
     let tasksCreated = 0;
     let failed = 0;
-    setBatchProgress({ done: 0, total: urlsToScan.length, tasksCreated: 0, failed: 0 });
+    let lastError = "";
+    setBatchProgress({
+      done: 0,
+      total: urlsToScan.length,
+      tasksCreated: 0,
+      failed: 0,
+      currentUrl: urlsToScan[0],
+    });
 
     try {
-      for (let i = 0; i < urlsToScan.length; i += 10) {
+      // Scan 2 URLs concurrently, one HTTP request per URL so progress updates live and never times out
+      const concurrency = 2;
+      for (let i = 0; i < urlsToScan.length; i += concurrency) {
         if (stopBatchRef.current) break;
-        const batch = urlsToScan.slice(i, i + 10);
-        const res = await fetch(`/api/projects/${scanProjectId}/scan-batch`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ urls: batch }),
-        });
-        const json = await res.json();
-        if (!res.ok) throw new Error(json.error || "Batch scan failed");
+        const chunk = urlsToScan.slice(i, i + concurrency);
 
-        done += json.processed ?? batch.length;
-        tasksCreated += json.tasksCreated ?? 0;
-        failed += json.failed ?? 0;
         setBatchProgress({
           done,
           total: urlsToScan.length,
           tasksCreated,
           failed,
+          currentUrl: chunk[0],
         });
-        onBatchDone?.(batch.length);
+
+        await Promise.all(
+          chunk.map(async (url) => {
+            try {
+              const res = await fetch(`/api/projects/${scanProjectId}/scan`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ url, mode: "sync" }),
+              });
+              const json = await res.json();
+              if (!res.ok) {
+                failed++;
+                lastError = json.error || `HTTP ${res.status}`;
+              } else {
+                tasksCreated += json.tasksCreated ?? 0;
+              }
+            } catch (err) {
+              failed++;
+              lastError = err instanceof Error ? err.message : "Request failed";
+            } finally {
+              done++;
+              onUrlDone?.(1);
+              setBatchProgress({
+                done,
+                total: urlsToScan.length,
+                tasksCreated,
+                failed,
+                currentUrl: url,
+              });
+            }
+          })
+        );
+
         await loadData();
       }
 
       setBanner({
         type: failed > 0 && tasksCreated === 0 ? "err" : "ok",
-        text: `Batch scan finished: ${done}/${urlsToScan.length} URLs processed, ${tasksCreated} tasks created${failed > 0 ? `, ${failed} failed` : ""}.`,
-      });
-    } catch (err) {
-      setBanner({
-        type: "err",
-        text: err instanceof Error ? err.message : "Batch scan failed",
+        text: `Batch scan finished: ${done}/${urlsToScan.length} URLs processed, ${tasksCreated} tasks created${failed > 0 ? `, ${failed} failed (${lastError})` : ""}.`,
       });
     } finally {
       setScanning(false);
@@ -762,9 +793,12 @@ export function DashboardClient() {
 
         {batchProgress && (
           <div className="mt-3 space-y-1.5">
-            <div className="flex justify-between text-sm text-slate-600 dark:text-slate-400">
+            <div className="flex flex-wrap justify-between gap-2 text-sm text-slate-600 dark:text-slate-400">
               <span>
                 Batch progress: {batchProgress.done} / {batchProgress.total} URLs
+                {scanning && batchProgress.currentUrl
+                  ? ` · Scanning: ${batchProgress.currentUrl}`
+                  : ""}
               </span>
               <span>
                 {batchProgress.tasksCreated} tasks created
