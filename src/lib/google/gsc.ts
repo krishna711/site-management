@@ -10,35 +10,77 @@ export interface GscPageData {
   topQueries: GscQueryRow[];
 }
 
-function loadServiceAccountCredentials(): Record<string, unknown> | null {
-  const raw = process.env.GOOGLE_SERVICE_ACCOUNT_JSON?.trim();
-  if (!raw) return null;
+export interface GscFetchResult {
+  data: GscPageData | null;
+  error?: string;
+}
+
+function cleanEnv(value: string | undefined): string {
+  return (value ?? "").trim().replace(/^["']|["']$/g, "");
+}
+
+function loadServiceAccountCredentials(): {
+  credentials: Record<string, unknown> | null;
+  error?: string;
+} {
+  const raw = cleanEnv(process.env.GOOGLE_SERVICE_ACCOUNT_JSON);
+  if (
+    !raw ||
+    ["na", "n/a", "none", "null", "false", "unset"].includes(raw.toLowerCase())
+  ) {
+    return {
+      credentials: null,
+      error: "GOOGLE_SERVICE_ACCOUNT_JSON env var is not set",
+    };
+  }
 
   try {
     if (raw.startsWith("{")) {
-      return JSON.parse(raw);
+      return { credentials: JSON.parse(raw) };
     }
     if (fs.existsSync(raw)) {
-      return JSON.parse(fs.readFileSync(raw, "utf-8"));
+      return { credentials: JSON.parse(fs.readFileSync(raw, "utf-8")) };
     }
+    return {
+      credentials: null,
+      error: `GSC JSON file not found at "${raw}"`,
+    };
   } catch (err) {
-    console.warn("Failed to parse GOOGLE_SERVICE_ACCOUNT_JSON:", err);
+    return {
+      credentials: null,
+      error: `Invalid GSC JSON: ${err instanceof Error ? err.message : "parse error"}`,
+    };
   }
-  return null;
+}
+
+function normalizeGscPageUrl(rawUrl: string): string {
+  try {
+    const parsed = new URL(rawUrl);
+    if (!parsed.pathname) {
+      parsed.pathname = "/";
+    }
+    return parsed.toString();
+  } catch {
+    return rawUrl;
+  }
 }
 
 export async function fetchGscPageMetrics(
   siteProperty: string,
   pageUrl: string,
   days = 28
-): Promise<GscPageData | null> {
-  const credentials = loadServiceAccountCredentials();
-  if (!credentials || !siteProperty) {
-    return null;
+): Promise<GscFetchResult> {
+  if (!siteProperty) {
+    return { data: null, error: "GSC Property not set on this site" };
+  }
+
+  const loaded = loadServiceAccountCredentials();
+  if (!loaded.credentials) {
+    return { data: null, error: loaded.error };
   }
 
   const auth = new google.auth.GoogleAuth({
-    credentials,
+    credentials: loaded.credentials,
     scopes: ["https://www.googleapis.com/auth/webmasters.readonly"],
   });
 
@@ -49,10 +91,11 @@ export async function fetchGscPageMetrics(
   startDate.setDate(endDate.getDate() - days);
 
   const fmt = (d: Date) => d.toISOString().slice(0, 10);
+  const normalizedUrl = normalizeGscPageUrl(pageUrl);
 
   try {
     const res = await searchconsole.searchanalytics.query({
-      siteUrl: siteProperty,
+      siteUrl: siteProperty.trim(),
       requestBody: {
         startDate: fmt(startDate),
         endDate: fmt(endDate),
@@ -63,7 +106,7 @@ export async function fetchGscPageMetrics(
               {
                 dimension: "page",
                 operator: "equals",
-                expression: pageUrl,
+                expression: normalizedUrl,
               },
             ],
           },
@@ -99,14 +142,17 @@ export async function fetchGscPageMetrics(
       impressions > 0 ? Number((weightedPos / impressions).toFixed(1)) : 0;
 
     return {
-      clicks,
-      impressions,
-      ctr,
-      avgPosition,
-      topQueries,
+      data: {
+        clicks,
+        impressions,
+        ctr,
+        avgPosition,
+        topQueries,
+      },
     };
   } catch (err) {
-    console.warn("GSC query failed:", err);
-    return null;
+    const message = err instanceof Error ? err.message : "GSC API error";
+    console.warn("GSC query failed:", message);
+    return { data: null, error: message };
   }
 }

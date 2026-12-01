@@ -36,13 +36,18 @@ export async function scanAndAuditPage(projectId: number, rawUrl: string) {
   }
 
   // Run crawl, GSC, and PageSpeed in parallel
-  const [crawl, gsc, pageSpeed] = await Promise.all([
+  const [crawl, gscResult, pageSpeed] = await Promise.all([
     crawlPage(url, { bypassWpRocket: false }),
     project.gscProperty
       ? fetchGscPageMetrics(project.gscProperty, url)
-      : Promise.resolve(null),
+      : Promise.resolve({
+          data: null,
+          error: "GSC Property not set on this site",
+        }),
     fetchPageSpeed(url, "mobile"),
   ]);
+
+  const gsc = gscResult.data;
 
   await db.insert(crawlSnapshots).values({
     pageId: page.id,
@@ -118,5 +123,6 @@ export async function scanAndAuditPage(projectId: number, rawUrl: string) {
     gscConnected: Boolean(gsc),
     gscClicks: gsc?.clicks ?? 0,
     gscImpressions: gsc?.impressions ?? 0,
+    gscError: gscResult.error ?? null,
   };
 }
