@@ -1,4 +1,4 @@
-import { desc } from "drizzle-orm";
+import { asc } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { db } from "@/db";
@@ -18,7 +18,7 @@ export async function GET() {
   const rows = await db
     .select()
     .from(projects)
-    .orderBy(desc(projects.createdAt));
+    .orderBy(asc(projects.name));
   return NextResponse.json({ projects: rows });
 }
 
