@@ -135,10 +135,18 @@ function buildDeterministicBaselineTasks(
   return tasks;
 }
 
+export interface ExistingTaskSummary {
+  title: string;
+  pillar: string;
+  status: string;
+  ruleType: string;
+}
+
 function buildAuditPrompt(
   crawl: CrawlResult,
   gsc: GscPageData | null,
-  pageSpeed: PageSpeedData | null
+  pageSpeed: PageSpeedData | null,
+  existingTasks: ExistingTaskSummary[] = []
 ): string {
   return `You are an expert SEO, AEO (Answer Engine Optimization), and GEO (Generative Engine Optimization) strategist auditing a WordPress page (using SEOPress + WP Rocket).
 
@@ -169,7 +177,14 @@ ${pageSpeed ? JSON.stringify(pageSpeed, null, 2) : "Not available."}
 ### PAGE CONTENT (Markdown excerpt)
 ${crawl.markdownContent.slice(0, 7000)}
 
-### INSTRUCTIONS
+${
+  existingTasks.length > 0
+    ? `### EXISTING TASKS ON THIS PAGE (DO NOT DUPLICATE)
+The following tasks already exist or were already verified/implemented on this page. Do NOT repeat or re-suggest them:
+${existingTasks.map((t) => `- [${t.status}] (${t.pillar} / ${t.ruleType}) ${t.title}`).join("\n")}
+`
+    : ""
+}### INSTRUCTIONS
 Return a JSON object with a "tasks" array (between 4 and 10 high-impact tasks covering SEO, AEO, and GEO).
 - For SEO: Focus on high-impression/low-CTR title & meta rewrites (if GSC data exists), H1/heading alignment, canonicals, internal links, and WP Rocket CWV fixes.
 - For AEO: Focus on question-based H2s, concise 40-60 word direct-answer summary blocks, and copy-pasteable FAQPage/HowTo JSON-LD schema.
@@ -283,7 +298,8 @@ async function callOpenAI(prompt: string): Promise<string> {
 export async function generateAuditTasks(
   crawl: CrawlResult,
   gsc: GscPageData | null,
-  pageSpeed: PageSpeedData | null
+  pageSpeed: PageSpeedData | null,
+  existingTasks: ExistingTaskSummary[] = []
 ): Promise<{ tasks: GeneratedTask[]; source: "ai" | "baseline" }> {
   const provider = (cleanEnv(process.env.AI_PROVIDER) || "gemini").toLowerCase();
   const hasGemini = isConfiguredKey(process.env.GEMINI_API_KEY);
@@ -296,7 +312,7 @@ export async function generateAuditTasks(
     };
   }
 
-  const prompt = buildAuditPrompt(crawl, gsc, pageSpeed);
+  const prompt = buildAuditPrompt(crawl, gsc, pageSpeed, existingTasks);
   const runners: (() => Promise<string>)[] =
     provider === "openai"
       ? [

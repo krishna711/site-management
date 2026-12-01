@@ -273,9 +273,17 @@ export function DashboardClient() {
         : json.gscError
           ? ` · GSC: ${json.gscError}`
           : "";
+      const verifiedNote =
+        json.autoVerifiedCount > 0
+          ? ` · ${json.autoVerifiedCount} auto-verified`
+          : "";
+      const skippedNote =
+        json.skippedDuplicates > 0
+          ? ` · ${json.skippedDuplicates} duplicates skipped`
+          : "";
       setBanner({
         type: "ok",
-        text: `Scanned ${json.url} (${json.source.toUpperCase()}) — created ${json.tasksCreated} tasks${gscNote}.`,
+        text: `Scanned ${json.url} (${json.source.toUpperCase()}) — created ${json.tasksCreated} tasks${verifiedNote}${skippedNote}${gscNote}.`,
       });
       setScanUrl("");
       await loadData();
@@ -1036,6 +1044,26 @@ export function DashboardClient() {
           <option value="verified">Verified</option>
           <option value="failed">Failed Verification</option>
         </select>
+
+        <button
+          type="button"
+          onClick={async () => {
+            const res = await fetch("/api/tasks/deduplicate", {
+              method: "POST",
+            });
+            const json = await res.json();
+            if (res.ok) {
+              setBanner({
+                type: "ok",
+                text: `Removed ${json.removed} duplicate tasks.`,
+              });
+              await loadData();
+            }
+          }}
+          className="rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+        >
+          Clean Duplicates
+        </button>
       </div>
 
       {/* Task List */}

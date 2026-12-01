@@ -6,11 +6,56 @@ import {
   pages,
   projects,
   tasks,
+  verificationLogs,
+  type VerificationRule,
 } from "@/db/schema";
 import { crawlPage } from "@/lib/crawler/page-crawler";
 import { fetchGscPageMetrics } from "@/lib/google/gsc";
 import { fetchPageSpeed } from "@/lib/google/pagespeed";
-import { generateAuditTasks } from "@/lib/ai/audit-engine";
+import {
+  generateAuditTasks,
+  type GeneratedTask,
+} from "@/lib/ai/audit-engine";
+import { evaluateRule } from "@/lib/verifier/verify-task";
+
+const SINGLETON_RULE_TYPES = new Set([
+  "title_contains",
+  "title_equals",
+  "meta_desc_contains",
+  "meta_desc_equals",
+  "canonical_equals",
+  "robots_allows_ai",
+  "llms_txt_present",
+  "status_code_200",
+]);
+
+function normalizeTitle(title: string): string {
+  return title.toLowerCase().replace(/[^a-z0-9]/g, "");
+}
+
+function isDuplicateTask(
+  candidate: GeneratedTask,
+  existing: {
+    pillar: string;
+    title: string;
+    verificationRuleJson: VerificationRule;
+  }[]
+): boolean {
+  const candTitle = normalizeTitle(candidate.title);
+  const candRule = candidate.verificationRule;
+  const candExpected = (candRule.expected ?? "").trim().toLowerCase();
+
+  return existing.some((ex) => {
+    if (normalizeTitle(ex.title) === candTitle) return true;
+    if (ex.pillar !== candidate.pillar) return false;
+    if (ex.verificationRuleJson.type !== candRule.type) return false;
+    if (SINGLETON_RULE_TYPES.has(candRule.type)) return true;
+    const exExpected = (ex.verificationRuleJson.expected ?? "")
+      .trim()
+      .toLowerCase();
+    return candExpected !== "" && candExpected === exExpected;
+  });
+}
 
 export async function scanAndAuditPage(projectId: number, rawUrl: string) {
   const [project] = await db
@@ -90,10 +135,65 @@ export async function scanAndAuditPage(projectId: number, rawUrl: string) {
     .set({ lastCrawledAt: new Date() })
     .where(eq(pages.id, page.id));
 
-  const audit = await generateAuditTasks(crawl, gsc, pageSpeed);
+  // Load existing tasks for this page and auto-verify any that are now live
+  const existingTasks = await db
+    .select()
+    .from(tasks)
+    .where(eq(tasks.pageId, page.id));
+
+  let autoVerifiedCount = 0;
+  for (const existing of existingTasks) {
+    if (
+      existing.status === "open" ||
+      existing.status === "in_progress" ||
+      existing.status === "implemented" ||
+      existing.status === "failed"
+    ) {
+      const check = evaluateRule(existing.verificationRuleJson, crawl);
+      if (check.passed) {
+        autoVerifiedCount++;
+        existing.status = "verified";
+        await db.insert(verificationLogs).values({
+          taskId: existing.id,
+          passed: true,
+          observedValue: check.observedValue,
+          notes: `Auto-verified during re-scan: ${check.notes}`,
+        });
+        await db
+          .update(tasks)
+          .set({ status: "verified", verifiedAt: new Date() })
+          .where(eq(tasks.id, existing.id));
+      }
+    }
+  }
+
+  const audit = await generateAuditTasks(
+    crawl,
+    gsc,
+    pageSpeed,
+    existingTasks.map((t) => ({
+      title: t.title,
+      pillar: t.pillar,
+      status: t.status,
+      ruleType: t.verificationRuleJson.type,
+    }))
+  );
+
+  const trackedExisting = existingTasks.map((t) => ({
+    pillar: t.pillar,
+    title: t.title,
+    verificationRuleJson: t.verificationRuleJson,
+  }));
 
   const insertedTasks = [];
+  let skippedDuplicates = 0;
+
   for (const t of audit.tasks) {
+    if (isDuplicateTask(t, trackedExisting)) {
+      skippedDuplicates++;
+      continue;
+    }
+
     const [res] = await db
       .insert(tasks)
       .values({
@@ -110,7 +210,13 @@ export async function scanAndAuditPage(projectId: number, rawUrl: string) {
         impactScore: t.impactScore,
       })
       .$returningId();
+
     insertedTasks.push(res.id);
+    trackedExisting.push({
+      pillar: t.pillar,
+      title: t.title,
+      verificationRuleJson: t.verificationRule,
+    });
   }
 
   return {
@@ -118,6 +224,8 @@ export async function scanAndAuditPage(projectId: number, rawUrl: string) {
     url,
     source: audit.source,
     tasksCreated: insertedTasks.length,
+    skippedDuplicates,
+    autoVerifiedCount,
     statusCode: crawl.statusCode,
     performanceScore: pageSpeed?.performanceScore ?? null,
     gscConnected: Boolean(gsc),
