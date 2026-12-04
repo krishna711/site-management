@@ -21,14 +21,21 @@ const VerificationRuleSchema = z.object({
   expected: z.string().optional(),
 });
 
+function coerceToString(val: unknown): unknown {
+  if (val === null || val === undefined) return val;
+  if (typeof val === "string") return val;
+  if (typeof val === "object") return JSON.stringify(val, null, 2);
+  return String(val);
+}
+
 const SuggestedTaskSchema = z.object({
   pillar: z.enum(["SEO", "AEO", "GEO"]),
   priority: z.enum(["high", "medium", "low"]),
-  title: z.string().min(5).max(240),
-  issueDetail: z.string().min(10),
-  currentValue: z.string().nullable().optional(),
-  suggestedValue: z.string().min(5),
-  impactScore: z.number().min(1).max(100),
+  title: z.string().min(3).max(240),
+  issueDetail: z.string().min(5),
+  currentValue: z.preprocess(coerceToString, z.string().nullable().optional()),
+  suggestedValue: z.preprocess(coerceToString, z.string().min(3)),
+  impactScore: z.coerce.number().min(1).max(100),
   verificationRule: VerificationRuleSchema,
 });
 
