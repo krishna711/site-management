@@ -1,13 +1,17 @@
-import { eq } from "drizzle-orm";
+import { and, eq, isNotNull } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { db } from "@/db";
-import { projects } from "@/db/schema";
+import { pages, projects } from "@/db/schema";
 import { discoverSitemapUrls } from "@/lib/crawler/sitemap";
 
 const SitemapReqSchema = z.object({
   sitemapUrl: z.string().url().optional().or(z.literal("")),
 });
+
+function normalizeUrlKey(raw: string): string {
+  return raw.trim().replace(/\/+$/, "").toLowerCase();
+}
 
 export async function POST(
   req: Request,
@@ -31,14 +35,27 @@ export async function POST(
     const body = await req.json().catch(() => ({}));
     const { sitemapUrl } = SitemapReqSchema.parse(body);
 
-    const result = await discoverSitemapUrls(
-      project.domain,
-      sitemapUrl || undefined
+    const [result, crawledRows] = await Promise.all([
+      discoverSitemapUrls(project.domain, sitemapUrl || undefined),
+      db
+        .select({ url: pages.url })
+        .from(pages)
+        .where(
+          and(eq(pages.projectId, projectId), isNotNull(pages.lastCrawledAt))
+        ),
+    ]);
+
+    const crawledSet = new Set(crawledRows.map((r) => normalizeUrlKey(r.url)));
+    const pendingUrls = result.urls.filter(
+      (u) => !crawledSet.has(normalizeUrlKey(u))
     );
+    const alreadyScannedCount = result.urls.length - pendingUrls.length;
 
     return NextResponse.json({
       sitemapUrl: result.sitemapUrl,
       totalFound: result.urls.length,
+      alreadyScannedCount,
+      pendingUrls,
       urls: result.urls,
     });
   } catch (err) {

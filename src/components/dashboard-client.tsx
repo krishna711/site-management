@@ -121,6 +121,7 @@ export function DashboardClient() {
   const [urlListText, setUrlListText] = useState("");
   const [sitemapUrl, setSitemapUrl] = useState("");
   const [sitemapUrls, setSitemapUrls] = useState<string[]>([]);
+  const [sitemapTotal, setSitemapTotal] = useState(0);
   const [sitemapCursor, setSitemapCursor] = useState(0);
   const [loadingSitemap, setLoadingSitemap] = useState(false);
   const [scanning, setScanning] = useState(false);
@@ -336,7 +337,7 @@ export function DashboardClient() {
 
   async function runBatchLoop(
     urlsToScan: string[],
-    onUrlDone?: (count: number) => void
+    onUrlDone?: (scannedUrl: string) => void
   ) {
     if (!scanProjectId || urlsToScan.length === 0) return;
     setScanning(true);
@@ -390,7 +391,7 @@ export function DashboardClient() {
               lastError = err instanceof Error ? err.message : "Request failed";
             } finally {
               done++;
-              onUrlDone?.(1);
+              onUrlDone?.(url);
               setBatchProgress({
                 done,
                 total: urlsToScan.length,
@@ -427,12 +428,17 @@ export function DashboardClient() {
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || "Failed to load sitemap");
-      setSitemapUrls(json.urls ?? []);
-      setSitemapCursor(0);
+      const pending: string[] = json.pendingUrls ?? json.urls ?? [];
+      const totalFound: number = json.totalFound ?? pending.length;
+      const alreadyScanned: number = json.alreadyScannedCount ?? 0;
+
+      setSitemapUrls(pending);
+      setSitemapTotal(totalFound);
+      setSitemapCursor(alreadyScanned);
       setSitemapUrl(json.sitemapUrl || sitemapUrl);
       setBanner({
         type: "ok",
-        text: `Loaded ${json.totalFound} URLs from ${json.sitemapUrl}`,
+        text: `Loaded ${totalFound} URLs from ${json.sitemapUrl} (${alreadyScanned} already scanned, ${pending.length} remaining).`,
       });
     } catch (err) {
       setBanner({
@@ -731,6 +737,7 @@ export function DashboardClient() {
               onChange={(e) => {
                 setScanProjectId(e.target.value);
                 setSitemapUrls([]);
+                setSitemapTotal(0);
                 setSitemapCursor(0);
               }}
               className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-base text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
@@ -883,11 +890,12 @@ export function DashboardClient() {
               </button>
             </form>
 
-            {sitemapUrls.length > 0 && (
+            {sitemapTotal > 0 && (
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50 p-3 dark:border-slate-700 dark:bg-slate-800/60">
                 <div className="text-sm text-slate-700 dark:text-slate-300">
-                  Found <strong>{sitemapUrls.length}</strong> URLs · Scanned{" "}
-                  <strong>{sitemapCursor}</strong> / {sitemapUrls.length}
+                  Found <strong>{sitemapTotal}</strong> URLs · Already Scanned{" "}
+                  <strong>{sitemapCursor}</strong> / {sitemapTotal} (
+                  <strong>{sitemapUrls.length}</strong> remaining)
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                   {scanning && (
@@ -903,12 +911,14 @@ export function DashboardClient() {
                   )}
                   <button
                     type="button"
-                    disabled={scanning || sitemapCursor >= sitemapUrls.length}
+                    disabled={scanning || sitemapUrls.length === 0}
                     onClick={() =>
-                      runBatchLoop(
-                        sitemapUrls.slice(sitemapCursor, sitemapCursor + 10),
-                        (count) => setSitemapCursor((c) => c + count)
-                      )
+                      runBatchLoop(sitemapUrls.slice(0, 10), (scannedUrl) => {
+                        setSitemapUrls((prev) =>
+                          prev.filter((u) => u !== scannedUrl)
+                        );
+                        setSitemapCursor((c) => c + 1);
+                      })
                     }
                     className="rounded-lg bg-indigo-600 px-3.5 py-2 text-sm font-medium text-white hover:bg-indigo-500 disabled:opacity-50"
                   >
@@ -916,12 +926,14 @@ export function DashboardClient() {
                   </button>
                   <button
                     type="button"
-                    disabled={scanning || sitemapCursor >= sitemapUrls.length}
+                    disabled={scanning || sitemapUrls.length === 0}
                     onClick={() =>
-                      runBatchLoop(
-                        sitemapUrls.slice(sitemapCursor),
-                        (count) => setSitemapCursor((c) => c + count)
-                      )
+                      runBatchLoop([...sitemapUrls], (scannedUrl) => {
+                        setSitemapUrls((prev) =>
+                          prev.filter((u) => u !== scannedUrl)
+                        );
+                        setSitemapCursor((c) => c + 1);
+                      })
                     }
                     className="rounded-lg bg-slate-900 px-3.5 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-50 dark:bg-slate-700"
                   >
