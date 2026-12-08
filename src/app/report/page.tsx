@@ -4,6 +4,7 @@ import { Suspense, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { ArrowLeft, Loader2, Printer } from "lucide-react";
+import { wrapJsonLdIfNeeded } from "@/lib/format-schema";
 
 interface TaskRow {
   id: number;
@@ -216,7 +217,7 @@ function ReportContent() {
                     Suggested Implementation
                   </p>
                   <p className="mt-1 whitespace-pre-wrap break-words font-mono text-[11px] text-slate-800">
-                    {task.suggestedValue}
+                    {wrapJsonLdIfNeeded(task.suggestedValue)}
                   </p>
                 </div>
               </div>

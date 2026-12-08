@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { wrapJsonLdIfNeeded } from "@/lib/format-schema";
 import {
   CheckCircle2,
   Copy,
@@ -1202,7 +1203,12 @@ export function DashboardClient() {
                       AI Suggested Change
                     </p>
                     <button
-                      onClick={() => handleCopy(task.id, task.suggestedValue)}
+                      onClick={() =>
+                        handleCopy(
+                          task.id,
+                          wrapJsonLdIfNeeded(task.suggestedValue)
+                        )
+                      }
                       className="inline-flex items-center gap-1 text-sm font-medium text-indigo-700 hover:text-indigo-900 dark:text-indigo-300 dark:hover:text-indigo-100"
                     >
                       <Copy className="h-3.5 w-3.5" />
@@ -1210,7 +1216,7 @@ export function DashboardClient() {
                     </button>
                   </div>
                   <p className="mt-1 whitespace-pre-wrap break-words text-base text-slate-800 dark:text-slate-100">
-                    {task.suggestedValue}
+                    {wrapJsonLdIfNeeded(task.suggestedValue)}
                   </p>
                 </div>
               </div>

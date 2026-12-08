@@ -3,6 +3,7 @@ import type { CrawlResult } from "@/lib/crawler/page-crawler";
 import type { GscPageData } from "@/lib/google/gsc";
 import type { PageSpeedData } from "@/lib/google/pagespeed";
 import type { VerificationRule } from "@/db/schema";
+import { wrapJsonLdIfNeeded } from "@/lib/format-schema";
 
 const VerificationRuleSchema = z.object({
   type: z.enum([
@@ -196,7 +197,7 @@ Return a JSON object with a "tasks" array (between 4 and 10 high-impact tasks co
 - For SEO: Focus on high-impression/low-CTR title & meta rewrites (if GSC data exists), H1/heading alignment, canonicals, internal links, and WP Rocket CWV fixes.
 - For AEO: Focus on question-based H2s, concise 40-60 word direct-answer summary blocks, and copy-pasteable FAQPage/HowTo JSON-LD schema.
 - For GEO: Focus on entity clarity, E-E-A-T/author signals, cited stats/facts, llms.txt, and AI crawler accessibility.
-- Every task MUST include a concrete "suggestedValue" (exact rewritten text, HTML/Markdown block, or JSON-LD snippet) and a "verificationRule" from:
+- Every task MUST include a concrete "suggestedValue" (exact rewritten text, HTML/Markdown block, or JSON-LD snippet wrapped in <script type="application/ld+json">...</script>) and a "verificationRule" from:
   - { "type": "title_contains", "expected": "<short distinctive phrase from suggested title>" }
   - { "type": "meta_desc_contains", "expected": "<short distinctive phrase>" }
   - { "type": "schema_type_present", "expected": "FAQPage" } (or Article, Product, HowTo, etc.)
@@ -336,7 +337,11 @@ export async function generateAuditTasks(
     try {
       const rawJson = await run();
       const parsed = AuditOutputSchema.parse(JSON.parse(rawJson));
-      return { tasks: parsed.tasks, source: "ai" };
+      const tasks = parsed.tasks.map((t) => ({
+        ...t,
+        suggestedValue: wrapJsonLdIfNeeded(t.suggestedValue),
+      }));
+      return { tasks, source: "ai" };
     } catch (err) {
       lastError = err;
     }
