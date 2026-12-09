@@ -165,6 +165,14 @@ export function DashboardClient() {
 
   useEffect(() => {
     setDarkMode(document.documentElement.classList.contains("dark"));
+    try {
+      const savedFilter = localStorage.getItem("seo_filter_project_id");
+      if (savedFilter) setProjectFilter(savedFilter);
+      const savedScan = localStorage.getItem("seo_scan_project_id");
+      if (savedScan) setScanProjectId(savedScan);
+    } catch {
+      // Ignore storage errors
+    }
   }, []);
 
   function toggleTheme() {
@@ -210,8 +218,25 @@ export function DashboardClient() {
       setProjects(loadedProjects);
       setTasks(taskJson.tasks ?? []);
 
-      if (loadedProjects.length > 0 && !scanProjectId) {
-        setScanProjectId(String(loadedProjects[0].id));
+      if (loadedProjects.length > 0) {
+        const hasCurrentScan = loadedProjects.some(
+          (p) => String(p.id) === scanProjectId
+        );
+        if (!hasCurrentScan) {
+          let fallback = String(loadedProjects[0].id);
+          try {
+            const savedScan = localStorage.getItem("seo_scan_project_id");
+            if (
+              savedScan &&
+              loadedProjects.some((p) => String(p.id) === savedScan)
+            ) {
+              fallback = savedScan;
+            }
+          } catch {
+            // Ignore storage errors
+          }
+          setScanProjectId(fallback);
+        }
       }
     } catch {
       setBanner({
@@ -581,15 +606,42 @@ export function DashboardClient() {
     <div className="mx-auto w-[95%] max-w-[1600px] py-8 lg:w-[80%]">
       {/* Header */}
       <header className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100 sm:text-3xl">
-            SEO · AEO · GEO Implementation Manager
-          </h1>
-          <p className="mt-1 text-base text-slate-600 dark:text-slate-400">
-            {projects.length} WordPress {projects.length === 1 ? "site" : "sites"} ·
-            AI-grounded suggestions &amp; live implementation verification
-          </p>
-        </div>
+        <a
+          href="/"
+          className="group flex items-center gap-3.5 rounded-xl focus:outline-none"
+          title="Reload Dashboard"
+        >
+          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-600 via-violet-600 to-emerald-500 text-white shadow-md shadow-indigo-500/20 transition-transform group-hover:scale-105">
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              className="h-7 w-7"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d="M3 17l6-6 4 4 8-8" />
+              <path d="M17 7h4v4" />
+              <circle cx="9" cy="11" r="1.2" fill="currentColor" stroke="none" />
+            </svg>
+          </div>
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="bg-gradient-to-r from-indigo-600 via-violet-600 to-emerald-500 bg-clip-text text-2xl font-extrabold tracking-tight text-transparent dark:from-indigo-400 dark:via-violet-400 dark:to-emerald-400 sm:text-3xl">
+                SEO · AEO · GEO
+              </span>
+              <span className="rounded-md border border-slate-200 bg-slate-100 px-2 py-0.5 text-sm font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
+                Implementation Manager
+              </span>
+            </div>
+            <p className="mt-0.5 text-sm text-slate-600 dark:text-slate-400">
+              {projects.length} WordPress{" "}
+              {projects.length === 1 ? "site" : "sites"} · AI-grounded
+              suggestions &amp; live verification
+            </p>
+          </div>
+        </a>
         <div className="flex flex-wrap items-center gap-2">
           <button
             onClick={toggleTheme}
@@ -806,7 +858,13 @@ export function DashboardClient() {
             <select
               value={scanProjectId}
               onChange={(e) => {
-                setScanProjectId(e.target.value);
+                const val = e.target.value;
+                setScanProjectId(val);
+                try {
+                  localStorage.setItem("seo_scan_project_id", val);
+                } catch {
+                  // Ignore storage errors
+                }
                 setSitemapItems([]);
                 setSitemapTotal(0);
                 setSitemapTotalByType({ all: 0, page: 0, post: 0, cpt: 0 });
@@ -1150,7 +1208,15 @@ export function DashboardClient() {
       <div className="mb-6 flex flex-wrap items-center gap-3">
         <select
           value={projectFilter}
-          onChange={(e) => setProjectFilter(e.target.value)}
+          onChange={(e) => {
+            const val = e.target.value;
+            setProjectFilter(val);
+            try {
+              localStorage.setItem("seo_filter_project_id", val);
+            } catch {
+              // Ignore storage errors
+            }
+          }}
           className="rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-base text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
         >
           <option value="all">All Projects</option>
