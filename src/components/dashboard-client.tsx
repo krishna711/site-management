@@ -608,8 +608,9 @@ export function DashboardClient() {
       <header className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <a
           href="/"
-          className="group flex items-center gap-3.5 rounded-xl focus:outline-none"
-          title="Reload Dashboard"
+          className="group inline-flex items-center gap-3 rounded-xl focus:outline-none"
+          title="SEO · AEO · GEO Implementation Manager — Reload Dashboard"
+          aria-label="SEO · AEO · GEO Implementation Manager"
         >
           <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-600 via-violet-600 to-emerald-500 text-white shadow-md shadow-indigo-500/20 transition-transform group-hover:scale-105">
             <svg
@@ -626,21 +627,11 @@ export function DashboardClient() {
               <circle cx="9" cy="11" r="1.2" fill="currentColor" stroke="none" />
             </svg>
           </div>
-          <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="bg-gradient-to-r from-indigo-600 via-violet-600 to-emerald-500 bg-clip-text text-2xl font-extrabold tracking-tight text-transparent dark:from-indigo-400 dark:via-violet-400 dark:to-emerald-400 sm:text-3xl">
-                SEO · AEO · GEO
-              </span>
-              <span className="rounded-md border border-slate-200 bg-slate-100 px-2 py-0.5 text-sm font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
-                Implementation Manager
-              </span>
-            </div>
-            <p className="mt-0.5 text-sm text-slate-600 dark:text-slate-400">
-              {projects.length} WordPress{" "}
-              {projects.length === 1 ? "site" : "sites"} · AI-grounded
-              suggestions &amp; live verification
-            </p>
-          </div>
+          <p className="text-sm text-slate-600 dark:text-slate-400">
+            {projects.length} WordPress{" "}
+            {projects.length === 1 ? "site" : "sites"} · AI-grounded
+            suggestions &amp; live verification
+          </p>
         </a>
         <div className="flex flex-wrap items-center gap-2">
           <button
