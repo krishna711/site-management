@@ -125,7 +125,15 @@ export function DashboardClient() {
   const [scanUrl, setScanUrl] = useState("");
   const [urlListText, setUrlListText] = useState("");
   const [sitemapUrl, setSitemapUrl] = useState("");
-  const [sitemapUrls, setSitemapUrls] = useState<string[]>([]);
+  const [sitemapItems, setSitemapItems] = useState<
+    { url: string; type: "page" | "post" | "cpt" | "other" }[]
+  >([]);
+  const [sitemapTypeFilter, setSitemapTypeFilter] = useState<
+    "all" | "page" | "post" | "cpt"
+  >("all");
+  const [sitemapBatchSize, setSitemapBatchSize] = useState<
+    "10" | "20" | "50" | "100" | "all"
+  >("10");
   const [sitemapTotal, setSitemapTotal] = useState(0);
   const [sitemapCursor, setSitemapCursor] = useState(0);
   const [loadingSitemap, setLoadingSitemap] = useState(false);
@@ -436,6 +444,22 @@ export function DashboardClient() {
     }
   }
 
+  const filteredSitemapUrls = useMemo(() => {
+    if (sitemapTypeFilter === "all") return sitemapItems.map((i) => i.url);
+    return sitemapItems
+      .filter((i) => i.type === sitemapTypeFilter)
+      .map((i) => i.url);
+  }, [sitemapItems, sitemapTypeFilter]);
+
+  const sitemapTypeCounts = useMemo(() => {
+    return {
+      all: sitemapItems.length,
+      page: sitemapItems.filter((i) => i.type === "page").length,
+      post: sitemapItems.filter((i) => i.type === "post").length,
+      cpt: sitemapItems.filter((i) => i.type === "cpt").length,
+    };
+  }, [sitemapItems]);
+
   async function handleLoadSitemap(e: React.FormEvent) {
     e.preventDefault();
     if (!scanProjectId) return;
@@ -449,17 +473,22 @@ export function DashboardClient() {
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || "Failed to load sitemap");
-      const pending: string[] = json.pendingUrls ?? json.urls ?? [];
-      const totalFound: number = json.totalFound ?? pending.length;
+      const items: { url: string; type: "page" | "post" | "cpt" | "other" }[] =
+        json.pendingItems ??
+        (json.pendingUrls ?? json.urls ?? []).map((url: string) => ({
+          url,
+          type: "other" as const,
+        }));
+      const totalFound: number = json.totalFound ?? items.length;
       const alreadyScanned: number = json.alreadyScannedCount ?? 0;
 
-      setSitemapUrls(pending);
+      setSitemapItems(items);
       setSitemapTotal(totalFound);
       setSitemapCursor(alreadyScanned);
       setSitemapUrl(json.sitemapUrl || sitemapUrl);
       setBanner({
         type: "ok",
-        text: `Loaded ${totalFound} URLs from ${json.sitemapUrl} (${alreadyScanned} already scanned, ${pending.length} remaining).`,
+        text: `Loaded ${totalFound} URLs from ${json.sitemapUrl} (${alreadyScanned} already scanned, ${items.length} remaining).`,
       });
     } catch (err) {
       setBanner({
@@ -764,7 +793,7 @@ export function DashboardClient() {
               value={scanProjectId}
               onChange={(e) => {
                 setScanProjectId(e.target.value);
-                setSitemapUrls([]);
+                setSitemapItems([]);
                 setSitemapTotal(0);
                 setSitemapCursor(0);
               }}
@@ -923,49 +952,85 @@ export function DashboardClient() {
                 <div className="text-sm text-slate-700 dark:text-slate-300">
                   Found <strong>{sitemapTotal}</strong> URLs · Already Scanned{" "}
                   <strong>{sitemapCursor}</strong> / {sitemapTotal} (
-                  <strong>{sitemapUrls.length}</strong> remaining)
+                  <strong>{sitemapItems.length}</strong> remaining)
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
+                  <select
+                    value={sitemapTypeFilter}
+                    onChange={(e) =>
+                      setSitemapTypeFilter(
+                        e.target.value as "all" | "page" | "post" | "cpt"
+                      )
+                    }
+                    disabled={scanning}
+                    className="rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                  >
+                    <option value="all">
+                      All Content ({sitemapTypeCounts.all})
+                    </option>
+                    <option value="page">
+                      Pages Only ({sitemapTypeCounts.page})
+                    </option>
+                    <option value="post">
+                      Posts Only ({sitemapTypeCounts.post})
+                    </option>
+                    <option value="cpt">
+                      Custom Post Types ({sitemapTypeCounts.cpt})
+                    </option>
+                  </select>
+
+                  <select
+                    value={sitemapBatchSize}
+                    onChange={(e) =>
+                      setSitemapBatchSize(
+                        e.target.value as "10" | "20" | "50" | "100" | "all"
+                      )
+                    }
+                    disabled={scanning}
+                    className="rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                  >
+                    <option value="10">Batch: 10</option>
+                    <option value="20">Batch: 20</option>
+                    <option value="50">Batch: 50</option>
+                    <option value="100">Batch: 100</option>
+                    <option value="all">Batch: All</option>
+                  </select>
+
                   {scanning && (
                     <button
                       type="button"
                       onClick={() => {
                         stopBatchRef.current = true;
                       }}
-                      className="rounded-lg border border-rose-300 px-3 py-1.5 text-sm font-medium text-rose-700 hover:bg-rose-50 dark:border-rose-800 dark:text-rose-300"
+                      className="rounded-lg border border-rose-300 px-3 py-2 text-sm font-medium text-rose-700 hover:bg-rose-50 dark:border-rose-800 dark:text-rose-300"
                     >
                       Stop
                     </button>
                   )}
+
                   <button
                     type="button"
-                    disabled={scanning || sitemapUrls.length === 0}
-                    onClick={() =>
-                      runBatchLoop(sitemapUrls.slice(0, 10), (scannedUrl) => {
-                        setSitemapUrls((prev) =>
-                          prev.filter((u) => u !== scannedUrl)
+                    disabled={scanning || filteredSitemapUrls.length === 0}
+                    onClick={() => {
+                      const batchUrls =
+                        sitemapBatchSize === "all"
+                          ? filteredSitemapUrls
+                          : filteredSitemapUrls.slice(
+                              0,
+                              Number(sitemapBatchSize)
+                            );
+                      runBatchLoop(batchUrls, (scannedUrl) => {
+                        setSitemapItems((prev) =>
+                          prev.filter((item) => item.url !== scannedUrl)
                         );
                         setSitemapCursor((c) => c + 1);
-                      })
-                    }
-                    className="rounded-lg bg-indigo-600 px-3.5 py-2 text-sm font-medium text-white hover:bg-indigo-500 disabled:opacity-50"
+                      });
+                    }}
+                    className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-500 disabled:opacity-50"
                   >
-                    Scan Next 10 URLs
-                  </button>
-                  <button
-                    type="button"
-                    disabled={scanning || sitemapUrls.length === 0}
-                    onClick={() =>
-                      runBatchLoop([...sitemapUrls], (scannedUrl) => {
-                        setSitemapUrls((prev) =>
-                          prev.filter((u) => u !== scannedUrl)
-                        );
-                        setSitemapCursor((c) => c + 1);
-                      })
-                    }
-                    className="rounded-lg bg-slate-900 px-3.5 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-50 dark:bg-slate-700"
-                  >
-                    Scan Remaining (10/batch)
+                    {sitemapBatchSize === "all"
+                      ? `Scan All (${filteredSitemapUrls.length})`
+                      : `Scan Next ${Math.min(Number(sitemapBatchSize), filteredSitemapUrls.length)}`}
                   </button>
                 </div>
               </div>

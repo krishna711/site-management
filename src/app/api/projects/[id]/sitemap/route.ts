@@ -46,16 +46,17 @@ export async function POST(
     ]);
 
     const crawledSet = new Set(crawledRows.map((r) => normalizeUrlKey(r.url)));
-    const pendingUrls = result.urls.filter(
-      (u) => !crawledSet.has(normalizeUrlKey(u))
+    const pendingItems = result.items.filter(
+      (item) => !crawledSet.has(normalizeUrlKey(item.url))
     );
-    const alreadyScannedCount = result.urls.length - pendingUrls.length;
+    const alreadyScannedCount = result.items.length - pendingItems.length;
 
     return NextResponse.json({
       sitemapUrl: result.sitemapUrl,
-      totalFound: result.urls.length,
+      totalFound: result.items.length,
       alreadyScannedCount,
-      pendingUrls,
+      pendingItems,
+      pendingUrls: pendingItems.map((i) => i.url),
       urls: result.urls,
     });
   } catch (err) {

@@ -3,6 +3,13 @@ import * as cheerio from "cheerio";
 const MAX_CHILD_SITEMAPS = 20;
 const MAX_URLS = 500;
 
+export type SitemapContentType = "page" | "post" | "cpt" | "other";
+
+export interface SitemapItem {
+  url: string;
+  type: SitemapContentType;
+}
+
 async function fetchXml(url: string): Promise<string | null> {
   try {
     const res = await fetch(url, {
@@ -40,34 +47,36 @@ function parseLocs(xml: string): { sitemaps: string[]; urls: string[] } {
   return { sitemaps, urls };
 }
 
+function classifySitemapType(sitemapUrl: string): SitemapContentType {
+  const lower = sitemapUrl.toLowerCase();
+  if (/\/page[-_]sitemap|posts-page-|\/page\d*\.xml/.test(lower)) {
+    return "page";
+  }
+  if (/\/(category|post_tag|tag|author|users|taxonomies)[-_]?/.test(lower)) {
+    return "other";
+  }
+  if (/\/post[-_]sitemap|posts-post-|\/post\d*\.xml/.test(lower)) {
+    return "post";
+  }
+  return "cpt";
+}
+
 /**
  * Prioritize WordPress sitemaps:
  * 0 = Pages, 1 = Custom Post Types, 2 = Blog Posts, 3 = Taxonomies / Authors
  */
 function getSitemapPriority(sitemapUrl: string): number {
-  const lower = sitemapUrl.toLowerCase();
-  if (
-    /\/page[-_]sitemap|posts-page-|\/page\d*\.xml/.test(lower)
-  ) {
-    return 0;
-  }
-  if (
-    /\/(category|post_tag|tag|author|users|taxonomies)[-_]?/.test(lower)
-  ) {
-    return 3;
-  }
-  if (
-    /\/post[-_]sitemap|posts-post-|\/post\d*\.xml/.test(lower)
-  ) {
-    return 2;
-  }
-  return 1;
+  const type = classifySitemapType(sitemapUrl);
+  if (type === "page") return 0;
+  if (type === "cpt") return 1;
+  if (type === "post") return 2;
+  return 3;
 }
 
 export async function discoverSitemapUrls(
   domain: string,
   explicitSitemapUrl?: string
-): Promise<{ sitemapUrl: string; urls: string[] }> {
+): Promise<{ sitemapUrl: string; urls: string[]; items: SitemapItem[] }> {
   const candidates = explicitSitemapUrl?.trim()
     ? [explicitSitemapUrl.trim()]
     : [
@@ -97,12 +106,16 @@ export async function discoverSitemapUrls(
     );
   }
 
-  const collected = new Set<string>();
+  const collected = new Map<string, SitemapItem>();
   const rootParsed = parseLocs(rootXml);
+  const rootType =
+    rootParsed.sitemaps.length === 0 && explicitSitemapUrl
+      ? classifySitemapType(foundSitemapUrl)
+      : "other";
 
   for (const u of rootParsed.urls) {
     if (collected.size >= MAX_URLS) break;
-    collected.add(u);
+    if (!collected.has(u)) collected.set(u, { url: u, type: rootType });
   }
 
   const prioritizedSitemaps = [...rootParsed.sitemaps].sort(
@@ -113,15 +126,18 @@ export async function discoverSitemapUrls(
     if (collected.size >= MAX_URLS) break;
     const childXml = await fetchXml(childUrl);
     if (!childXml) continue;
+    const childType = classifySitemapType(childUrl);
     const childParsed = parseLocs(childXml);
     for (const u of childParsed.urls) {
       if (collected.size >= MAX_URLS) break;
-      collected.add(u);
+      if (!collected.has(u)) collected.set(u, { url: u, type: childType });
     }
   }
 
+  const items = Array.from(collected.values());
   return {
     sitemapUrl: foundSitemapUrl,
-    urls: Array.from(collected),
+    urls: items.map((i) => i.url),
+    items,
   };
 }
