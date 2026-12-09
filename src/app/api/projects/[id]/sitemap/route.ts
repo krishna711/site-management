@@ -51,10 +51,18 @@ export async function POST(
     );
     const alreadyScannedCount = result.items.length - pendingItems.length;
 
+    const totalByType = {
+      all: result.items.length,
+      page: result.items.filter((i) => i.type === "page").length,
+      post: result.items.filter((i) => i.type === "post").length,
+      cpt: result.items.filter((i) => i.type === "cpt").length,
+    };
+
     return NextResponse.json({
       sitemapUrl: result.sitemapUrl,
       totalFound: result.items.length,
       alreadyScannedCount,
+      totalByType,
       pendingItems,
       pendingUrls: pendingItems.map((i) => i.url),
       urls: result.urls,

@@ -135,6 +135,12 @@ export function DashboardClient() {
     "10" | "20" | "50" | "100" | "all"
   >("10");
   const [sitemapTotal, setSitemapTotal] = useState(0);
+  const [sitemapTotalByType, setSitemapTotalByType] = useState<{
+    all: number;
+    page: number;
+    post: number;
+    cpt: number;
+  }>({ all: 0, page: 0, post: 0, cpt: 0 });
   const [sitemapCursor, setSitemapCursor] = useState(0);
   const [loadingSitemap, setLoadingSitemap] = useState(false);
   const [scanning, setScanning] = useState(false);
@@ -484,6 +490,14 @@ export function DashboardClient() {
 
       setSitemapItems(items);
       setSitemapTotal(totalFound);
+      setSitemapTotalByType(
+        json.totalByType ?? {
+          all: totalFound,
+          page: items.filter((i) => i.type === "page").length,
+          post: items.filter((i) => i.type === "post").length,
+          cpt: items.filter((i) => i.type === "cpt").length,
+        }
+      );
       setSitemapCursor(alreadyScanned);
       setSitemapUrl(json.sitemapUrl || sitemapUrl);
       setBanner({
@@ -795,6 +809,7 @@ export function DashboardClient() {
                 setScanProjectId(e.target.value);
                 setSitemapItems([]);
                 setSitemapTotal(0);
+                setSitemapTotalByType({ all: 0, page: 0, post: 0, cpt: 0 });
                 setSitemapCursor(0);
               }}
               className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-base text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
@@ -950,9 +965,36 @@ export function DashboardClient() {
             {sitemapTotal > 0 && (
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50 p-3 dark:border-slate-700 dark:bg-slate-800/60">
                 <div className="text-sm text-slate-700 dark:text-slate-300">
-                  Found <strong>{sitemapTotal}</strong> URLs · Already Scanned{" "}
-                  <strong>{sitemapCursor}</strong> / {sitemapTotal} (
-                  <strong>{sitemapItems.length}</strong> remaining)
+                  {sitemapTypeFilter === "all" ? (
+                    <>
+                      Found <strong>{sitemapTotal}</strong> URLs · Scanned{" "}
+                      <strong>{sitemapCursor}</strong> / {sitemapTotal} (
+                      <strong>{sitemapItems.length}</strong> left)
+                    </>
+                  ) : (
+                    (() => {
+                      const totalForType =
+                        sitemapTotalByType[sitemapTypeFilter] || 0;
+                      const leftForType = sitemapTypeCounts[sitemapTypeFilter];
+                      const scannedForType = Math.max(
+                        0,
+                        totalForType - leftForType
+                      );
+                      const label =
+                        sitemapTypeFilter === "page"
+                          ? "Pages"
+                          : sitemapTypeFilter === "post"
+                            ? "Posts"
+                            : "Custom Post Types";
+                      return (
+                        <>
+                          {label}: Scanned <strong>{scannedForType}</strong> /{" "}
+                          {totalForType} (<strong>{leftForType}</strong> left) ·
+                          Total Sitemap: {sitemapCursor}/{sitemapTotal}
+                        </>
+                      );
+                    })()
+                  )}
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                   <select
@@ -966,16 +1008,20 @@ export function DashboardClient() {
                     className="rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
                   >
                     <option value="all">
-                      All Content ({sitemapTypeCounts.all})
+                      All Content ({sitemapTypeCounts.all} /{" "}
+                      {sitemapTotalByType.all} left)
                     </option>
                     <option value="page">
-                      Pages Only ({sitemapTypeCounts.page})
+                      Pages Only ({sitemapTypeCounts.page} /{" "}
+                      {sitemapTotalByType.page} left)
                     </option>
                     <option value="post">
-                      Posts Only ({sitemapTypeCounts.post})
+                      Posts Only ({sitemapTypeCounts.post} /{" "}
+                      {sitemapTotalByType.post} left)
                     </option>
                     <option value="cpt">
-                      Custom Post Types ({sitemapTypeCounts.cpt})
+                      Custom Post Types ({sitemapTypeCounts.cpt} /{" "}
+                      {sitemapTotalByType.cpt} left)
                     </option>
                   </select>
 
