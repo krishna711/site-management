@@ -13,6 +13,7 @@ const UpdateTaskSchema = z.object({
     "failed",
     "dismissed",
   ]),
+  comment: z.string().max(2000).nullable().optional(),
 });
 
 export async function PATCH(
@@ -27,9 +28,24 @@ export async function PATCH(
     }
 
     const body = await req.json();
-    const { status } = UpdateTaskSchema.parse(body);
+    const { status, comment } = UpdateTaskSchema.parse(body);
 
-    await db.update(tasks).set({ status }).where(eq(tasks.id, taskId));
+    const updateValues: {
+      status: typeof status;
+      statusComment?: string | null;
+      verifiedAt?: Date | null;
+    } = { status };
+
+    if (comment !== undefined) {
+      const trimmed = comment?.trim() || null;
+      updateValues.statusComment = trimmed;
+    }
+
+    if (status === "verified") {
+      updateValues.verifiedAt = new Date();
+    }
+
+    await db.update(tasks).set(updateValues).where(eq(tasks.id, taskId));
     return NextResponse.json({ ok: true, status });
   } catch (err) {
     const message = err instanceof Error ? err.message : "Update failed";

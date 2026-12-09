@@ -1,9 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { wrapJsonLdIfNeeded } from "@/lib/format-schema";
 import {
+  CalendarCheck,
   CheckCircle2,
   Copy,
   ExternalLink,
@@ -11,6 +13,7 @@ import {
   Globe,
   Loader2,
   LogOut,
+  MessageSquare,
   Moon,
   Plus,
   RefreshCw,
@@ -54,6 +57,7 @@ interface TaskRow {
   currentValue: string | null;
   suggestedValue: string;
   verificationRuleJson: { type: string; expected?: string };
+  statusComment: string | null;
   impactScore: number;
   verifiedAt: string | null;
 }
@@ -138,6 +142,12 @@ export function DashboardClient() {
   // Per-task action states
   const [verifyingId, setVerifyingId] = useState<number | null>(null);
   const [copiedId, setCopiedId] = useState<number | null>(null);
+  const [pendingStatus, setPendingStatus] = useState<{
+    taskId: number;
+    status: TaskRow["status"];
+    comment: string;
+  } | null>(null);
+  const [savingStatus, setSavingStatus] = useState(false);
 
   useEffect(() => {
     setDarkMode(document.documentElement.classList.contains("dark"));
@@ -299,13 +309,23 @@ export function DashboardClient() {
     }
   }
 
-  async function handleStatusChange(taskId: number, status: TaskRow["status"]) {
-    await fetch(`/api/tasks/${taskId}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ status }),
-    });
-    await loadData();
+  async function saveStatusWithComment(
+    taskId: number,
+    status: TaskRow["status"],
+    comment: string
+  ) {
+    setSavingStatus(true);
+    try {
+      await fetch(`/api/tasks/${taskId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status, comment }),
+      });
+      setPendingStatus(null);
+      await loadData();
+    } finally {
+      setSavingStatus(false);
+    }
   }
 
   async function handleVerify(taskId: number) {
@@ -540,6 +560,13 @@ export function DashboardClient() {
             )}
             <span>{darkMode ? "Light" : "Dark"}</span>
           </button>
+          <Link
+            href="/activity"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-base font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+          >
+            <CalendarCheck className="h-4 w-4" />
+            Activity Report
+          </Link>
           <button
             onClick={handleExportPdf}
             disabled={tasks.length === 0}
@@ -1148,12 +1175,17 @@ export function DashboardClient() {
 
                 <div className="flex items-center gap-2">
                   <select
-                    value={task.status}
+                    value={
+                      pendingStatus?.taskId === task.id
+                        ? pendingStatus.status
+                        : task.status
+                    }
                     onChange={(e) =>
-                      handleStatusChange(
-                        task.id,
-                        e.target.value as TaskRow["status"]
-                      )
+                      setPendingStatus({
+                        taskId: task.id,
+                        status: e.target.value as TaskRow["status"],
+                        comment: task.statusComment ?? "",
+                      })
                     }
                     className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
                   >
@@ -1183,6 +1215,57 @@ export function DashboardClient() {
                   </button>
                 </div>
               </div>
+
+              {pendingStatus?.taskId === task.id && (
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    saveStatusWithComment(
+                      task.id,
+                      pendingStatus.status,
+                      pendingStatus.comment
+                    );
+                  }}
+                  className="mt-3 flex flex-wrap items-center gap-2 rounded-lg border border-indigo-200 bg-indigo-50/50 p-3 dark:border-indigo-900 dark:bg-indigo-950/30"
+                >
+                  <span className="text-sm font-medium text-slate-700 dark:text-slate-200">
+                    Set to <strong>{pendingStatus.status.replace("_", " ")}</strong>:
+                  </span>
+                  <input
+                    type="text"
+                    placeholder="Optional comment (e.g. why dismissed, what changed)..."
+                    value={pendingStatus.comment}
+                    onChange={(e) =>
+                      setPendingStatus({
+                        ...pendingStatus,
+                        comment: e.target.value,
+                      })
+                    }
+                    className="min-w-[240px] flex-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                  />
+                  <button
+                    type="submit"
+                    disabled={savingStatus}
+                    className="rounded-lg bg-slate-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-50 dark:bg-indigo-600"
+                  >
+                    {savingStatus ? "Saving..." : "Save"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPendingStatus(null)}
+                    className="rounded-lg px-2.5 py-1.5 text-sm text-slate-600 hover:bg-slate-200/60 dark:text-slate-300"
+                  >
+                    Cancel
+                  </button>
+                </form>
+              )}
+
+              {task.statusComment && pendingStatus?.taskId !== task.id && (
+                <div className="mt-3 flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50/70 px-3 py-2 text-sm text-amber-950 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200">
+                  <MessageSquare className="mt-0.5 h-4 w-4 shrink-0" />
+                  <span>{task.statusComment}</span>
+                </div>
+              )}
 
               <p className="mt-3 text-base text-slate-700 dark:text-slate-300">
                 {task.issueDetail}

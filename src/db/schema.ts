@@ -124,6 +124,7 @@ export const tasks = mysqlTable("tasks", {
   verificationRuleJson: json("verification_rule_json")
     .$type<VerificationRule>()
     .notNull(),
+  statusComment: text("status_comment"),
   impactScore: double("impact_score").default(50).notNull(),
   verifiedAt: timestamp("verified_at"),
   createdAt: timestamp("created_at").defaultNow().notNull(),

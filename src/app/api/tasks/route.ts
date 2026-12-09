@@ -50,9 +50,11 @@ export async function GET(req: Request) {
       currentValue: tasks.currentValue,
       suggestedValue: tasks.suggestedValue,
       verificationRuleJson: tasks.verificationRuleJson,
+      statusComment: tasks.statusComment,
       impactScore: tasks.impactScore,
       verifiedAt: tasks.verifiedAt,
       createdAt: tasks.createdAt,
+      updatedAt: tasks.updatedAt,
     })
     .from(tasks)
     .leftJoin(pages, eq(tasks.pageId, pages.id))
