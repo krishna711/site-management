@@ -20,6 +20,7 @@ import {
   Search,
   ShieldCheck,
   Sparkles,
+  StickyNote,
   Sun,
   Trash2,
   XCircle,
@@ -652,6 +653,13 @@ export function DashboardClient() {
           >
             <CalendarCheck className="h-4 w-4" />
             Activity Report
+          </Link>
+          <Link
+            href="/notes"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-base font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+          >
+            <StickyNote className="h-4 w-4" />
+            Notes
           </Link>
           <button
             onClick={handleExportPdf}

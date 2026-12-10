@@ -139,3 +139,11 @@ export const verificationLogs = mysqlTable("verification_logs", {
   notes: text("notes"),
   checkedAt: timestamp("checked_at").defaultNow().notNull(),
 });
+
+export const notes = mysqlTable("notes", {
+  id: serial("id").primaryKey(),
+  content: text("content").notNull(),
+  noteDate: varchar("note_date", { length: 10 }).notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().onUpdateNow().notNull(),
+});
