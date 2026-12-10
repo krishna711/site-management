@@ -864,10 +864,14 @@ export function DashboardClient() {
                 } catch {
                   // Ignore storage errors
                 }
+                setScanUrl("");
+                setUrlListText("");
+                setSitemapUrl("");
                 setSitemapItems([]);
                 setSitemapTotal(0);
                 setSitemapTotalByType({ all: 0, page: 0, post: 0, cpt: 0 });
                 setSitemapCursor(0);
+                setBatchProgress(null);
               }}
               className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-base text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
             >

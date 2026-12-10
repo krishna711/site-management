@@ -4,6 +4,7 @@ import { z } from "zod";
 import { db } from "@/db";
 import { pages, projects } from "@/db/schema";
 import { discoverSitemapUrls } from "@/lib/crawler/sitemap";
+import { isSameSiteDomain } from "@/lib/domain-match";
 
 const SitemapReqSchema = z.object({
   sitemapUrl: z.string().url().optional().or(z.literal("")),
@@ -35,6 +36,15 @@ export async function POST(
     const body = await req.json().catch(() => ({}));
     const { sitemapUrl } = SitemapReqSchema.parse(body);
 
+    if (sitemapUrl && !isSameSiteDomain(sitemapUrl, project.domain)) {
+      return NextResponse.json(
+        {
+          error: `Domain mismatch: Sitemap URL "${sitemapUrl}" does not belong to "${project.domain}".`,
+        },
+        { status: 400 }
+      );
+    }
+
     const [result, crawledRows] = await Promise.all([
       discoverSitemapUrls(project.domain, sitemapUrl || undefined),
       db
@@ -45,27 +55,30 @@ export async function POST(
         ),
     ]);
 
+    const sameDomainItems = result.items.filter((item) =>
+      isSameSiteDomain(item.url, project.domain)
+    );
     const crawledSet = new Set(crawledRows.map((r) => normalizeUrlKey(r.url)));
-    const pendingItems = result.items.filter(
+    const pendingItems = sameDomainItems.filter(
       (item) => !crawledSet.has(normalizeUrlKey(item.url))
     );
-    const alreadyScannedCount = result.items.length - pendingItems.length;
+    const alreadyScannedCount = sameDomainItems.length - pendingItems.length;
 
     const totalByType = {
-      all: result.items.length,
-      page: result.items.filter((i) => i.type === "page").length,
-      post: result.items.filter((i) => i.type === "post").length,
-      cpt: result.items.filter((i) => i.type === "cpt").length,
+      all: sameDomainItems.length,
+      page: sameDomainItems.filter((i) => i.type === "page").length,
+      post: sameDomainItems.filter((i) => i.type === "post").length,
+      cpt: sameDomainItems.filter((i) => i.type === "cpt").length,
     };
 
     return NextResponse.json({
       sitemapUrl: result.sitemapUrl,
-      totalFound: result.items.length,
+      totalFound: sameDomainItems.length,
       alreadyScannedCount,
       totalByType,
       pendingItems,
       pendingUrls: pendingItems.map((i) => i.url),
-      urls: result.urls,
+      urls: sameDomainItems.map((i) => i.url),
     });
   } catch (err) {
     const message =

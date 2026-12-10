@@ -17,6 +17,7 @@ import {
   type GeneratedTask,
 } from "@/lib/ai/audit-engine";
 import { evaluateRule } from "@/lib/verifier/verify-task";
+import { isSameSiteDomain } from "@/lib/domain-match";
 
 const SINGLETON_RULE_TYPES = new Set([
   "title_contains",
@@ -65,6 +66,11 @@ export async function scanAndAuditPage(projectId: number, rawUrl: string) {
   if (!project) throw new Error(`Project ${projectId} not found`);
 
   const url = rawUrl.trim();
+  if (!isSameSiteDomain(url, project.domain)) {
+    throw new Error(
+      `Domain mismatch: "${url}" does not belong to "${project.domain}".`
+    );
+  }
 
   // Upsert page record
   let [page] = await db
