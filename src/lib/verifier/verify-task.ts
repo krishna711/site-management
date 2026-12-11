@@ -134,7 +134,45 @@ export function evaluateRule(
       };
     }
 
+    case "link_text_present": {
+      const matched = crawl.links.find((l) =>
+        l.text.toLowerCase().includes(expectedLower)
+      );
+      return {
+        passed: Boolean(matched),
+        observedValue: matched
+          ? `Link "${matched.text}" -> ${matched.href}`
+          : "(link not found)",
+        notes: matched
+          ? `Link with anchor text "${expected}" is live.`
+          : `No <a> link with anchor text "${expected}" found.`,
+      };
+    }
+
     case "text_present": {
+      // Handle legacy AI rules that accidentally put "Link to ... such as X" in text_present
+      const linkPhraseMatch = expected.match(
+        /(?:such as|like)\s+['"]?([a-z0-9 &/-]{3,50})['"]?/i
+      );
+      if (
+        /^(?:link to|add relevant internal links)/i.test(expected) &&
+        linkPhraseMatch?.[1]
+      ) {
+        const anchor = linkPhraseMatch[1].trim();
+        const matched = crawl.links.find((l) =>
+          l.text.toLowerCase().includes(anchor.toLowerCase())
+        );
+        return {
+          passed: Boolean(matched),
+          observedValue: matched
+            ? `Link "${matched.text}" -> ${matched.href}`
+            : `(link "${anchor}" not found)`,
+          notes: matched
+            ? `Link with anchor text "${anchor}" is live.`
+            : `No <a> link with anchor text "${anchor}" found.`,
+        };
+      }
+
       const passed = crawl.markdownContent.toLowerCase().includes(expectedLower);
       return {
         passed,

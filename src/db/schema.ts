@@ -21,6 +21,7 @@ export interface VerificationRule {
     | "canonical_equals"
     | "schema_type_present"
     | "heading_contains"
+    | "link_text_present"
     | "text_present"
     | "robots_allows_ai"
     | "llms_txt_present";

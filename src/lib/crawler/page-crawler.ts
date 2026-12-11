@@ -15,6 +15,7 @@ export interface CrawlResult {
   wordCount: number;
   internalLinksCount: number;
   externalLinksCount: number;
+  links: { text: string; href: string }[];
   missingAltCount: number;
   hasLlmsTxt: boolean;
   aiBotsBlocked: string[];
@@ -171,10 +172,15 @@ export async function crawlPage(
 
   let internalLinksCount = 0;
   let externalLinksCount = 0;
+  const links: { text: string; href: string }[] = [];
   $("a[href]").each((_, el) => {
     const href = $(el).attr("href")?.trim();
     if (!href || href.startsWith("#") || href.startsWith("mailto:") || href.startsWith("tel:")) {
       return;
+    }
+    const linkText = $(el).text().replace(/\s+/g, " ").trim();
+    if (linkText) {
+      links.push({ text: linkText, href });
     }
     try {
       const linkUrl = new URL(href, parsedTarget.origin);
@@ -227,6 +233,7 @@ export async function crawlPage(
     wordCount,
     internalLinksCount,
     externalLinksCount,
+    links,
     missingAltCount,
     hasLlmsTxt,
     aiBotsBlocked,

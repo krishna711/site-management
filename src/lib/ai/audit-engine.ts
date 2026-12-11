@@ -15,6 +15,7 @@ const VerificationRuleSchema = z.object({
     "canonical_equals",
     "schema_type_present",
     "heading_contains",
+    "link_text_present",
     "text_present",
     "robots_allows_ai",
     "llms_txt_present",
@@ -202,10 +203,12 @@ Return a JSON object with a "tasks" array (between 4 and 10 high-impact tasks co
   - { "type": "meta_desc_contains", "expected": "<short distinctive phrase>" }
   - { "type": "schema_type_present", "expected": "FAQPage" } (or Article, Product, HowTo, etc.)
   - { "type": "heading_contains", "expected": "<short heading text>" }
-  - { "type": "text_present", "expected": "<short exact phrase from suggested content>" }
+  - { "type": "link_text_present", "expected": "<exact anchor text of added internal link, e.g. Brake Repair>" }
+  - { "type": "text_present", "expected": "<short exact phrase that will literally appear on the live webpage>" }
   - { "type": "robots_allows_ai" }
   - { "type": "llms_txt_present" }
   - { "type": "status_code_200" }
+  IMPORTANT: Never put instructional text (e.g. "Add relevant internal links" or "Link to related services...") in verificationRule.expected — only put the exact anchor text, heading, title, or content phrase that will exist on the live page.
 
 Respond ONLY with valid JSON matching:
 {
@@ -303,6 +306,42 @@ async function callOpenAI(prompt: string): Promise<string> {
   return text;
 }
 
+function normalizeVerificationRule(task: GeneratedTask): VerificationRule {
+  const rule = task.verificationRule;
+  const exp = (rule.expected ?? "").trim();
+  const isLinkTask =
+    /link|anchor/i.test(task.title) ||
+    /^(?:link to|add relevant internal links)/i.test(exp);
+
+  if (
+    (rule.type === "text_present" || rule.type === "link_text_present") &&
+    isLinkTask
+  ) {
+    // Prefer markdown link anchor [Anchor Text](url) from suggestedValue
+    const mdLink = task.suggestedValue.match(/\[([^\]]{2,60})\]\(https?:\/\/[^)]+\)/);
+    if (mdLink?.[1]) {
+      return { type: "link_text_present", expected: mdLink[1].trim() };
+    }
+    // Or HTML <a ...>Anchor Text</a>
+    const htmlLink = task.suggestedValue.match(/<a\b[^>]*>([^<]{2,60})<\/a>/i);
+    if (htmlLink?.[1]) {
+      return { type: "link_text_present", expected: htmlLink[1].trim() };
+    }
+    // Or single-quoted phrase like 'Wheel Alignment'
+    const quoted = task.suggestedValue.match(/'([^']{2,60})'/);
+    if (quoted?.[1]) {
+      return { type: "link_text_present", expected: quoted[1].trim() };
+    }
+    // Or "such as Brake Repair"
+    const suchAs = exp.match(/(?:such as|like)\s+['"]?([a-z0-9 &/-]{2,50})['"]?/i);
+    if (suchAs?.[1]) {
+      return { type: "link_text_present", expected: suchAs[1].trim() };
+    }
+  }
+
+  return rule;
+}
+
 export async function generateAuditTasks(
   crawl: CrawlResult,
   gsc: GscPageData | null,
@@ -340,6 +379,7 @@ export async function generateAuditTasks(
       const tasks = parsed.tasks.map((t) => ({
         ...t,
         suggestedValue: wrapJsonLdIfNeeded(t.suggestedValue),
+        verificationRule: normalizeVerificationRule(t),
       }));
       return { tasks, source: "ai" };
     } catch (err) {
