@@ -109,14 +109,33 @@ export function evaluateRule(
     }
 
     case "schema_type_present": {
-      const passed = crawl.schemaTypes.some(
-        (t) => t.toLowerCase() === expectedLower
+      const SCHEMA_SUBTYPES: Record<string, string[]> = {
+        localbusiness: [
+          "localbusiness",
+          "autorepair",
+          "automotivebusiness",
+          "store",
+          "professionalservice",
+          "homeandconstructionbusiness",
+          "healthandbeautybusiness",
+          "restaurant",
+          "lodgingbusiness",
+          "financialservice",
+          "legalservice",
+          "medicalbusiness",
+        ],
+        article: ["article", "blogposting", "newsarticle", "techarticle"],
+      };
+      const accepted = SCHEMA_SUBTYPES[expectedLower] ?? [expectedLower];
+      const matchedType = crawl.schemaTypes.find((t) =>
+        accepted.includes(t.toLowerCase())
       );
+      const passed = Boolean(matchedType);
       return {
         passed,
         observedValue: crawl.schemaTypes.join(", ") || "(none)",
         notes: passed
-          ? `Schema type "${expected}" is live.`
+          ? `Schema type "${matchedType}" is live (satisfies "${expected}").`
           : `Schema type "${expected}" not found on page.`,
       };
     }
