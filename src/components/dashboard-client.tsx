@@ -168,7 +168,7 @@ export function DashboardClient() {
   } | null>(null);
   const [savingStatus, setSavingStatus] = useState(false);
   const [groupByPage, setGroupByPage] = useState(false);
-  const [collapsedPages, setCollapsedPages] = useState<Record<string, boolean>>(
+  const [expandedPages, setExpandedPages] = useState<Record<string, boolean>>(
     {}
   );
 
@@ -1350,6 +1350,39 @@ export function DashboardClient() {
           Group by Page
         </button>
 
+        {groupByPage && groupedPages.length > 0 && (() => {
+          const allExpanded = groupedPages.every(
+            (g) => Boolean(expandedPages[g.pageUrl])
+          );
+          return (
+            <button
+              type="button"
+              onClick={() => {
+                if (allExpanded) {
+                  setExpandedPages({});
+                } else {
+                  const next: Record<string, boolean> = {};
+                  for (const g of groupedPages) next[g.pageUrl] = true;
+                  setExpandedPages(next);
+                }
+              }}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+            >
+              {allExpanded ? (
+                <>
+                  <ChevronRight className="h-4 w-4" />
+                  Collapse All
+                </>
+              ) : (
+                <>
+                  <ChevronDown className="h-4 w-4" />
+                  Expand All
+                </>
+              )}
+            </button>
+          );
+        })()}
+
         <button
           type="button"
           onClick={async () => {
@@ -1391,7 +1424,7 @@ export function DashboardClient() {
       ) : groupByPage ? (
         <div className="space-y-6">
           {groupedPages.map((group) => {
-            const isCollapsed = Boolean(collapsedPages[group.pageUrl]);
+            const isCollapsed = !expandedPages[group.pageUrl];
             const highCount = group.tasks.filter(
               (t) => t.priority === "high"
             ).length;
@@ -1409,7 +1442,7 @@ export function DashboardClient() {
               >
                 <div
                   onClick={() =>
-                    setCollapsedPages((prev) => ({
+                    setExpandedPages((prev) => ({
                       ...prev,
                       [group.pageUrl]: !prev[group.pageUrl],
                     }))
