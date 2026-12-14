@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { db } from "@/db";
-import { tasks } from "@/db/schema";
+import { tasks, verificationLogs } from "@/db/schema";
 
 const UpdateTaskSchema = z.object({
   status: z.enum([
@@ -43,6 +43,12 @@ export async function PATCH(
 
     if (status === "verified") {
       updateValues.verifiedAt = new Date();
+      await db.insert(verificationLogs).values({
+        taskId,
+        passed: true,
+        observedValue: "Manual verification",
+        notes: updateValues.statusComment || "Manually verified",
+      });
     }
 
     await db.update(tasks).set(updateValues).where(eq(tasks.id, taskId));

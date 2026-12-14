@@ -1271,6 +1271,7 @@ export function DashboardClient() {
           <option value="implemented">Implemented</option>
           <option value="verified">Verified</option>
           <option value="failed">Failed Verification</option>
+          <option value="dismissed">Dismissed</option>
         </select>
 
         <button
@@ -1401,6 +1402,22 @@ export function DashboardClient() {
                     )}
                     Verify Live
                   </button>
+
+                  {task.status !== "verified" && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setPendingStatus({
+                          taskId: task.id,
+                          status: "verified",
+                          comment: task.statusComment ?? "",
+                        })
+                      }
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-600 px-3 py-2 text-sm font-medium text-emerald-700 hover:bg-emerald-50 dark:border-emerald-700 dark:text-emerald-300 dark:hover:bg-emerald-950/40"
+                    >
+                      Manual Verify
+                    </button>
+                  )}
                 </div>
               </div>
 
@@ -1421,7 +1438,13 @@ export function DashboardClient() {
                   </span>
                   <input
                     type="text"
-                    placeholder="Optional comment (e.g. why dismissed, what changed)..."
+                    placeholder={
+                      pendingStatus.status === "verified"
+                        ? "Why manual verification was required (optional)..."
+                        : pendingStatus.status === "dismissed"
+                          ? "Why this task was dismissed (optional)..."
+                          : "Optional comment (e.g. what changed)..."
+                    }
                     value={pendingStatus.comment}
                     onChange={(e) =>
                       setPendingStatus({
