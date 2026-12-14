@@ -173,7 +173,8 @@ export function evaluateRule(
         };
       }
 
-      const passed = crawl.markdownContent.toLowerCase().includes(expectedLower);
+      const haystack = `${crawl.fullText} ${crawl.markdownContent}`.toLowerCase();
+      const passed = haystack.includes(expectedLower);
       return {
         passed,
         observedValue: passed ? `Found "${expected}"` : "Snippet not found in body",

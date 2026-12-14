@@ -20,6 +20,7 @@ export interface CrawlResult {
   hasLlmsTxt: boolean;
   aiBotsBlocked: string[];
   markdownContent: string;
+  fullText: string;
   rawHtml: string;
 }
 
@@ -202,6 +203,14 @@ export async function crawlPage(
     }
   });
 
+  // Full visible text (includes <header>, <footer>, hero banners) for live verification
+  const fullTextClone = $.load(rawHtml);
+  fullTextClone("script, style, noscript, svg, iframe").remove();
+  const fullText = fullTextClone("body")
+    .text()
+    .replace(/\s+/g, " ")
+    .trim();
+
   // Clean DOM before generating Markdown for LLM consumption
   const contentClone = $.load(rawHtml);
   contentClone("script, style, noscript, svg, iframe, nav, footer, header").remove();
@@ -238,6 +247,7 @@ export async function crawlPage(
     hasLlmsTxt,
     aiBotsBlocked,
     markdownContent,
+    fullText,
     rawHtml,
   };
 }
