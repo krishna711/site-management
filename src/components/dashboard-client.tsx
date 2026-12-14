@@ -7,10 +7,13 @@ import { wrapJsonLdIfNeeded } from "@/lib/format-schema";
 import {
   CalendarCheck,
   CheckCircle2,
+  ChevronDown,
+  ChevronRight,
   Copy,
   ExternalLink,
   FileDown,
   Globe,
+  Layers,
   Loader2,
   LogOut,
   MessageSquare,
@@ -164,6 +167,10 @@ export function DashboardClient() {
     comment: string;
   } | null>(null);
   const [savingStatus, setSavingStatus] = useState(false);
+  const [groupByPage, setGroupByPage] = useState(false);
+  const [collapsedPages, setCollapsedPages] = useState<Record<string, boolean>>(
+    {}
+  );
 
   useEffect(() => {
     setDarkMode(document.documentElement.classList.contains("dark"));
@@ -172,6 +179,8 @@ export function DashboardClient() {
       if (savedFilter) setProjectFilter(savedFilter);
       const savedScan = localStorage.getItem("seo_scan_project_id");
       if (savedScan) setScanProjectId(savedScan);
+      const savedGroup = localStorage.getItem("seo_group_by_page");
+      if (savedGroup === "true") setGroupByPage(true);
     } catch {
       // Ignore storage errors
     }
@@ -271,6 +280,52 @@ export function DashboardClient() {
       low: open.filter((t) => t.priority === "low").length,
       verified: tasks.filter((t) => t.status === "verified").length,
     };
+  }, [tasks]);
+
+  const groupedPages = useMemo(() => {
+    const priorityWeight: Record<string, number> = {
+      high: 3,
+      medium: 2,
+      low: 1,
+    };
+    const map = new Map<
+      string,
+      {
+        pageUrl: string;
+        projectName: string | null;
+        tasks: TaskRow[];
+        maxImpact: number;
+      }
+    >();
+
+    for (const task of tasks) {
+      const key = task.pageUrl || `page-${task.pageId}`;
+      const existing = map.get(key);
+      if (existing) {
+        existing.tasks.push(task);
+        if (task.impactScore > existing.maxImpact) {
+          existing.maxImpact = task.impactScore;
+        }
+      } else {
+        map.set(key, {
+          pageUrl: task.pageUrl || "(unknown URL)",
+          projectName: task.projectName,
+          tasks: [task],
+          maxImpact: task.impactScore,
+        });
+      }
+    }
+
+    const groups = Array.from(map.values());
+    for (const g of groups) {
+      g.tasks.sort(
+        (a, b) =>
+          (priorityWeight[b.priority] ?? 0) -
+            (priorityWeight[a.priority] ?? 0) ||
+          b.impactScore - a.impactScore
+      );
+    }
+    return groups.sort((a, b) => b.maxImpact - a.maxImpact);
   }, [tasks]);
 
   async function handleCreateProject(e: React.FormEvent) {
@@ -1276,6 +1331,27 @@ export function DashboardClient() {
 
         <button
           type="button"
+          onClick={() => {
+            const next = !groupByPage;
+            setGroupByPage(next);
+            try {
+              localStorage.setItem("seo_group_by_page", String(next));
+            } catch {
+              // Ignore storage errors
+            }
+          }}
+          className={`inline-flex items-center gap-1.5 rounded-lg border px-3.5 py-2 text-sm font-medium transition ${
+            groupByPage
+              ? "border-indigo-600 bg-indigo-600 text-white"
+              : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+          }`}
+        >
+          <Layers className="h-4 w-4" />
+          Group by Page
+        </button>
+
+        <button
+          type="button"
           onClick={async () => {
             const res = await fetch("/api/tasks/deduplicate", {
               method: "POST",
@@ -1312,9 +1388,103 @@ export function DashboardClient() {
             prioritized SEO, AEO, and GEO implementation tasks.
           </p>
         </div>
+      ) : groupByPage ? (
+        <div className="space-y-6">
+          {groupedPages.map((group) => {
+            const isCollapsed = Boolean(collapsedPages[group.pageUrl]);
+            const highCount = group.tasks.filter(
+              (t) => t.priority === "high"
+            ).length;
+            const medCount = group.tasks.filter(
+              (t) => t.priority === "medium"
+            ).length;
+            const lowCount = group.tasks.filter(
+              (t) => t.priority === "low"
+            ).length;
+
+            return (
+              <section
+                key={group.pageUrl}
+                className="overflow-hidden rounded-xl border border-slate-300 bg-slate-50/60 dark:border-slate-700 dark:bg-slate-900/50"
+              >
+                <div
+                  onClick={() =>
+                    setCollapsedPages((prev) => ({
+                      ...prev,
+                      [group.pageUrl]: !prev[group.pageUrl],
+                    }))
+                  }
+                  className="flex cursor-pointer flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-white px-5 py-4 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:hover:bg-slate-800/70"
+                >
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    {isCollapsed ? (
+                      <ChevronRight className="h-5 w-5 shrink-0 text-slate-500" />
+                    ) : (
+                      <ChevronDown className="h-5 w-5 shrink-0 text-slate-500" />
+                    )}
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        {group.projectName && (
+                          <span className="text-sm font-semibold text-slate-700 dark:text-slate-300">
+                            {group.projectName}
+                          </span>
+                        )}
+                        <a
+                          href={group.pageUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          onClick={(e) => e.stopPropagation()}
+                          className="inline-flex items-center gap-1 break-all text-base font-semibold text-indigo-600 hover:underline dark:text-indigo-400"
+                        >
+                          {group.pageUrl}
+                          <ExternalLink className="h-4 w-4 shrink-0" />
+                        </a>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2 text-xs font-semibold">
+                    {highCount > 0 && (
+                      <span className="rounded-md bg-red-100 px-2 py-1 text-red-800 dark:bg-red-950/60 dark:text-red-300">
+                        {highCount} High
+                      </span>
+                    )}
+                    {medCount > 0 && (
+                      <span className="rounded-md bg-amber-100 px-2 py-1 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
+                        {medCount} Medium
+                      </span>
+                    )}
+                    {lowCount > 0 && (
+                      <span className="rounded-md bg-slate-200 px-2 py-1 text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                        {lowCount} Low
+                      </span>
+                    )}
+                    <span className="rounded-md border border-slate-200 bg-slate-100 px-2.5 py-1 text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
+                      {group.tasks.length}{" "}
+                      {group.tasks.length === 1 ? "task" : "tasks"}
+                    </span>
+                  </div>
+                </div>
+
+                {!isCollapsed && (
+                  <div className="space-y-4 p-4">
+                    {group.tasks.map((task) => renderTaskCard(task))}
+                  </div>
+                )}
+              </section>
+            );
+          })}
+        </div>
       ) : (
         <div className="space-y-4">
-          {tasks.map((task) => (
+          {tasks.map((task) => renderTaskCard(task))}
+        </div>
+      )}
+    </div>
+  );
+
+  function renderTaskCard(task: TaskRow) {
+    return (
             <div
               key={task.id}
               className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900"
@@ -1525,9 +1695,6 @@ export function DashboardClient() {
                 </code>
               </p>
             </div>
-          ))}
-        </div>
-      )}
-    </div>
-  );
+    );
+  }
 }
