@@ -148,3 +148,28 @@ export const notes = mysqlTable("notes", {
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().onUpdateNow().notNull(),
 });
+
+export const trackedKeywords = mysqlTable("tracked_keywords", {
+  id: serial("id").primaryKey(),
+  projectId: int("project_id").notNull(),
+  keyword: varchar("keyword", { length: 255 }).notNull(),
+  locationCode: int("location_code").default(2840).notNull(),
+  languageCode: varchar("language_code", { length: 16 }).default("en").notNull(),
+  lastRank: int("last_rank"),
+  previousRank: int("previous_rank"),
+  matchedUrl: varchar("matched_url", { length: 768 }),
+  aiOverviewPresent: boolean("ai_overview_present").default(false).notNull(),
+  aiOverviewCited: boolean("ai_overview_cited").default(false).notNull(),
+  lastCheckedAt: timestamp("last_checked_at"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const rankHistory = mysqlTable("rank_history", {
+  id: serial("id").primaryKey(),
+  keywordId: int("keyword_id").notNull(),
+  rankPosition: int("rank_position"),
+  matchedUrl: varchar("matched_url", { length: 768 }),
+  aiOverviewPresent: boolean("ai_overview_present").default(false).notNull(),
+  aiOverviewCited: boolean("ai_overview_cited").default(false).notNull(),
+  checkedAt: timestamp("checked_at").defaultNow().notNull(),
+});

@@ -13,7 +13,10 @@ export async function middleware(request: NextRequest) {
   if (
     pathname.startsWith("/_next") ||
     pathname.startsWith("/favicon.ico") ||
-    PUBLIC_PATHS.some((p) => pathname.startsWith(p))
+    PUBLIC_PATHS.some((p) => pathname.startsWith(p)) ||
+    (pathname === "/api/tasks/verify-regressions" &&
+      request.method === "GET" &&
+      request.nextUrl.searchParams.has("secret"))
   ) {
     return NextResponse.next();
   }
