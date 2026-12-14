@@ -182,7 +182,8 @@ export async function scanAndAuditPage(projectId: number, rawUrl: string) {
       pillar: t.pillar,
       status: t.status,
       ruleType: t.verificationRuleJson.type,
-    }))
+    })),
+    project.businessProfileJson
   );
 
   const trackedExisting = existingTasks.map((t) => ({

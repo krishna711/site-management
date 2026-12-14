@@ -21,6 +21,7 @@ import {
   Plus,
   RefreshCw,
   Search,
+  Settings,
   ShieldCheck,
   Sparkles,
   StickyNote,
@@ -885,23 +886,32 @@ export function DashboardClient() {
                       </p>
                     )}
                   </div>
-                  <button
-                    type="button"
-                    disabled={deletingProjectId === p.id}
-                    onClick={() => handleDeleteProject(p)}
-                    className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium disabled:opacity-50 ${
-                      isEmpty
-                        ? "bg-rose-600 text-white hover:bg-rose-500"
-                        : "border border-rose-300 text-rose-700 hover:bg-rose-50 dark:border-rose-800 dark:text-rose-300 dark:hover:bg-rose-950/40"
-                    }`}
-                  >
-                    {deletingProjectId === p.id ? (
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                    ) : (
-                      <Trash2 className="h-4 w-4" />
-                    )}
-                    {isEmpty ? "Delete Empty" : "Delete"}
-                  </button>
+                  <div className="flex items-center gap-2">
+                    <Link
+                      href={`/projects/${p.id}/settings`}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+                    >
+                      <Settings className="h-4 w-4" />
+                      Settings
+                    </Link>
+                    <button
+                      type="button"
+                      disabled={deletingProjectId === p.id}
+                      onClick={() => handleDeleteProject(p)}
+                      className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium disabled:opacity-50 ${
+                        isEmpty
+                          ? "bg-rose-600 text-white hover:bg-rose-500"
+                          : "border border-rose-300 text-rose-700 hover:bg-rose-50 dark:border-rose-800 dark:text-rose-300 dark:hover:bg-rose-950/40"
+                      }`}
+                    >
+                      {deletingProjectId === p.id ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : (
+                        <Trash2 className="h-4 w-4" />
+                      )}
+                      {isEmpty ? "Delete Empty" : "Delete"}
+                    </button>
+                  </div>
                 </div>
               );
             })}
@@ -951,6 +961,16 @@ export function DashboardClient() {
                 ))
               )}
             </select>
+            {scanProjectId && (
+              <Link
+                href={`/projects/${scanProjectId}/settings`}
+                title="Site Settings & Business Profile"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+              >
+                <Settings className="h-4 w-4" />
+                Site Settings
+              </Link>
+            )}
           </div>
 
           <div className="flex rounded-lg border border-slate-200 bg-slate-100 p-1 dark:border-slate-700 dark:bg-slate-800">

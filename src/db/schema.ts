@@ -36,6 +36,22 @@ export interface GscQueryRow {
   position: number;
 }
 
+export interface BusinessProfile {
+  businessName?: string;
+  businessType?: string;
+  telephone?: string;
+  email?: string;
+  streetAddress?: string;
+  addressLocality?: string;
+  addressRegion?: string;
+  postalCode?: string;
+  addressCountry?: string;
+  priceRange?: string;
+  openingHours?: string;
+  logoUrl?: string;
+  socialLinks?: string[];
+}
+
 export const projects = mysqlTable("projects", {
   id: serial("id").primaryKey(),
   name: varchar("name", { length: 191 }).notNull(),
@@ -49,6 +65,7 @@ export const projects = mysqlTable("projects", {
     .default("seopress")
     .notNull(),
   hasWpRocket: boolean("has_wp_rocket").default(true).notNull(),
+  businessProfileJson: json("business_profile_json").$type<BusinessProfile>(),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().onUpdateNow().notNull(),
 });

@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { CrawlResult } from "@/lib/crawler/page-crawler";
 import type { GscPageData } from "@/lib/google/gsc";
 import type { PageSpeedData } from "@/lib/google/pagespeed";
-import type { VerificationRule } from "@/db/schema";
+import type { BusinessProfile, VerificationRule } from "@/db/schema";
 import { wrapJsonLdIfNeeded } from "@/lib/format-schema";
 
 const VerificationRuleSchema = z.object({
@@ -155,7 +155,8 @@ function buildAuditPrompt(
   crawl: CrawlResult,
   gsc: GscPageData | null,
   pageSpeed: PageSpeedData | null,
-  existingTasks: ExistingTaskSummary[] = []
+  existingTasks: ExistingTaskSummary[] = [],
+  businessProfile?: BusinessProfile | null
 ): string {
   return `You are an expert SEO, AEO (Answer Engine Optimization), and GEO (Generative Engine Optimization) strategist auditing a WordPress page (using SEOPress + WP Rocket).
 
@@ -183,7 +184,13 @@ ${gsc ? JSON.stringify(gsc, null, 2) : "Not connected yet."}
 ### PAGESPEED (Mobile)
 ${pageSpeed ? JSON.stringify(pageSpeed, null, 2) : "Not available."}
 
-### PAGE CONTENT (Markdown excerpt)
+${
+  businessProfile
+    ? `### VERIFIED BUSINESS PROFILE (USE FOR SCHEMA & LOCAL SEO — NO PLACEHOLDERS)
+${JSON.stringify(businessProfile, null, 2)}
+`
+    : ""
+}### PAGE CONTENT (Markdown excerpt)
 ${crawl.markdownContent.slice(0, 7000)}
 
 ${
@@ -346,7 +353,8 @@ export async function generateAuditTasks(
   crawl: CrawlResult,
   gsc: GscPageData | null,
   pageSpeed: PageSpeedData | null,
-  existingTasks: ExistingTaskSummary[] = []
+  existingTasks: ExistingTaskSummary[] = [],
+  businessProfile?: BusinessProfile | null
 ): Promise<{ tasks: GeneratedTask[]; source: "ai" | "baseline" }> {
   const provider = (cleanEnv(process.env.AI_PROVIDER) || "gemini").toLowerCase();
   const hasGemini = isConfiguredKey(process.env.GEMINI_API_KEY);
@@ -359,7 +367,13 @@ export async function generateAuditTasks(
     };
   }
 
-  const prompt = buildAuditPrompt(crawl, gsc, pageSpeed, existingTasks);
+  const prompt = buildAuditPrompt(
+    crawl,
+    gsc,
+    pageSpeed,
+    existingTasks,
+    businessProfile
+  );
   const runners: (() => Promise<string>)[] =
     provider === "openai"
       ? [
