@@ -156,3 +156,56 @@ export async function fetchGscPageMetrics(
     return { data: null, error: message };
   }
 }
+
+export async function fetchGscSiteTopQueries(
+  siteProperty: string,
+  days = 28,
+  limit = 25
+): Promise<{ queries: GscQueryRow[]; error?: string }> {
+  if (!siteProperty) {
+    return { queries: [], error: "GSC Property not set on this site" };
+  }
+
+  const loaded = loadServiceAccountCredentials();
+  if (!loaded.credentials) {
+    return { queries: [], error: loaded.error };
+  }
+
+  const auth = new google.auth.GoogleAuth({
+    credentials: loaded.credentials,
+    scopes: ["https://www.googleapis.com/auth/webmasters.readonly"],
+  });
+
+  const searchconsole = google.searchconsole({ version: "v1", auth });
+  const endDate = new Date();
+  const startDate = new Date();
+  startDate.setDate(endDate.getDate() - days);
+  const fmt = (d: Date) => d.toISOString().slice(0, 10);
+
+  try {
+    const res = await searchconsole.searchanalytics.query({
+      siteUrl: siteProperty.trim(),
+      requestBody: {
+        startDate: fmt(startDate),
+        endDate: fmt(endDate),
+        dimensions: ["query"],
+        rowLimit: limit,
+      },
+    });
+
+    const queries: GscQueryRow[] = (res.data.rows ?? [])
+      .map((row) => ({
+        query: row.keys?.[0] ?? "",
+        clicks: row.clicks ?? 0,
+        impressions: row.impressions ?? 0,
+        ctr: Number(((row.ctr ?? 0) * 100).toFixed(2)),
+        position: Number((row.position ?? 0).toFixed(1)),
+      }))
+      .filter((q) => q.query.length > 0);
+
+    return { queries };
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "GSC API error";
+    return { queries: [], error: message };
+  }
+}

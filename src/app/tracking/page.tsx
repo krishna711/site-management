@@ -49,6 +49,7 @@ export default function TrackingPage() {
   const [addProjectId, setAddProjectId] = useState<string>("");
   const [keywordsText, setKeywordsText] = useState("");
   const [adding, setAdding] = useState(false);
+  const [loadingGsc, setLoadingGsc] = useState(false);
 
   const [checkingRanks, setCheckingRanks] = useState(false);
   const [checkingRegressions, setCheckingRegressions] = useState(false);
@@ -85,6 +86,48 @@ export default function TrackingPage() {
   useEffect(() => {
     loadData();
   }, [loadData]);
+
+  async function handleLoadGscKeywords() {
+    if (!addProjectId) return;
+    setLoadingGsc(true);
+    setBanner(null);
+    try {
+      const res = await fetch(
+        `/api/tracking/suggest-gsc?projectId=${addProjectId}`
+      );
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "Failed to fetch GSC queries");
+
+      const queries: {
+        query: string;
+        clicks: number;
+        impressions: number;
+      }[] = json.queries ?? [];
+      if (queries.length === 0) {
+        setBanner({
+          type: "err",
+          text:
+            json.gscError ||
+            "No new GSC queries found for this site (or all top queries are already tracked).",
+        });
+        return;
+      }
+
+      const lines = queries.map((q) => q.query).join("\n");
+      setKeywordsText((prev) => (prev.trim() ? `${prev.trim()}\n${lines}` : lines));
+      setBanner({
+        type: "ok",
+        text: `Loaded ${queries.length} top GSC queries (${json.source === "gsc_api" ? "Live GSC" : "Cached Scans"}). Review and click "+ Add Keywords".`,
+      });
+    } catch (err) {
+      setBanner({
+        type: "err",
+        text: err instanceof Error ? err.message : "Failed to load GSC queries",
+      });
+    } finally {
+      setLoadingGsc(false);
+    }
+  }
 
   async function handleAddKeywords(e: React.FormEvent) {
     e.preventDefault();
@@ -272,17 +315,32 @@ export default function TrackingPage() {
           <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">
             Add Keywords to Track
           </h2>
-          <select
-            value={addProjectId}
-            onChange={(e) => setAddProjectId(e.target.value)}
-            className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-base text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
-          >
-            {projects.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name} ({p.domain})
-              </option>
-            ))}
-          </select>
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              value={addProjectId}
+              onChange={(e) => setAddProjectId(e.target.value)}
+              className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-base text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+            >
+              {projects.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name} ({p.domain})
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              onClick={handleLoadGscKeywords}
+              disabled={loadingGsc || !addProjectId}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-300 bg-indigo-50 px-3 py-1.5 text-sm font-medium text-indigo-700 hover:bg-indigo-100 disabled:opacity-50 dark:border-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300 dark:hover:bg-indigo-950"
+            >
+              {loadingGsc ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Sparkles className="h-4 w-4" />
+              )}
+              Load Top GSC Keywords
+            </button>
+          </div>
         </div>
         <textarea
           rows={3}
