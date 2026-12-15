@@ -179,10 +179,18 @@ export default function TrackingPage() {
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || "Rank check failed");
-      setBanner({
-        type: "ok",
-        text: `Checked ${json.checked} keywords · Cited in AI Overview: ${json.citedCount} · DataForSEO cost: $${json.totalCost}`,
-      });
+      const errs: string[] = json.errors ?? [];
+      if (json.checked === 0 && errs.length > 0) {
+        setBanner({
+          type: "err",
+          text: `DataForSEO error: ${errs[0]}`,
+        });
+      } else {
+        setBanner({
+          type: errs.length > 0 ? "err" : "ok",
+          text: `Checked ${json.checked} keywords · Cited in AI Overview: ${json.citedCount} · DataForSEO cost: $${json.totalCost}${errs.length > 0 ? ` · ${errs.length} failed (${errs[0]})` : ""}`,
+        });
+      }
       await loadData();
     } catch (err) {
       setBanner({
