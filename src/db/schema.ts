@@ -143,6 +143,7 @@ export const tasks = mysqlTable("tasks", {
     .$type<VerificationRule>()
     .notNull(),
   statusComment: text("status_comment"),
+  updatedBy: varchar("updated_by", { length: 100 }),
   impactScore: double("impact_score").default(50).notNull(),
   verifiedAt: timestamp("verified_at"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
@@ -189,4 +190,12 @@ export const rankHistory = mysqlTable("rank_history", {
   aiOverviewPresent: boolean("ai_overview_present").default(false).notNull(),
   aiOverviewCited: boolean("ai_overview_cited").default(false).notNull(),
   checkedAt: timestamp("checked_at").defaultNow().notNull(),
+});
+
+export const users = mysqlTable("users", {
+  id: serial("id").primaryKey(),
+  username: varchar("username", { length: 100 }).notNull(),
+  passwordHash: text("password_hash").notNull(),
+  role: mysqlEnum("role", ["admin", "member"]).default("member").notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
 });

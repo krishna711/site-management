@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   ArrowLeft,
@@ -10,6 +10,7 @@ import {
   MessageSquare,
   Printer,
   RefreshCw,
+  User,
 } from "lucide-react";
 
 interface Project {
@@ -29,6 +30,7 @@ interface ActivityTask {
   status: string;
   title: string;
   statusComment: string | null;
+  updatedBy: string | null;
   impactScore: number;
   verifiedAt: string | null;
   updatedAt: string;
@@ -66,6 +68,10 @@ export default function ActivityReportPage() {
   const [date, setDate] = useState(todayLocalDate);
   const [projectId, setProjectId] = useState("all");
   const [status, setStatus] = useState("all");
+  const [userFilter, setUserFilter] = useState<string>("");
+  const initializedUserRef = useRef(false);
+
+  const [availableUsers, setAvailableUsers] = useState<string[]>([]);
   const [projects, setProjects] = useState<Project[]>([]);
   const [tasks, setTasks] = useState<ActivityTask[]>([]);
   const [loading, setLoading] = useState(true);
@@ -73,9 +79,29 @@ export default function ActivityReportPage() {
   const loadActivity = useCallback(async () => {
     setLoading(true);
     try {
+      let activeUser = userFilter;
+      if (!initializedUserRef.current) {
+        const meRes = await fetch("/api/auth/me");
+        if (meRes.ok) {
+          const meJson = await meRes.json();
+          if (meJson.username) {
+            activeUser = meJson.username;
+            setUserFilter(meJson.username);
+          } else {
+            activeUser = "all";
+            setUserFilter("all");
+          }
+        } else {
+          activeUser = "all";
+          setUserFilter("all");
+        }
+        initializedUserRef.current = true;
+      }
+
       const params = new URLSearchParams({ date });
       if (projectId !== "all") params.set("projectId", projectId);
       if (status !== "all") params.set("status", status);
+      if (activeUser && activeUser !== "all") params.set("user", activeUser);
 
       const [projRes, actRes] = await Promise.all([
         fetch("/api/projects"),
@@ -85,11 +111,12 @@ export default function ActivityReportPage() {
       const projJson = await projRes.json();
       const actJson = await actRes.json();
       setProjects(projJson.projects ?? []);
+      setAvailableUsers(actJson.users ?? []);
       setTasks(actJson.tasks ?? []);
     } finally {
       setLoading(false);
     }
-  }, [date, projectId, status]);
+  }, [date, projectId, status, userFilter]);
 
   useEffect(() => {
     loadActivity();
@@ -137,7 +164,8 @@ export default function ActivityReportPage() {
           Daily Implementation &amp; Activity Report
         </h1>
         <p className="mt-1 text-base text-slate-600 dark:text-slate-400">
-          Track tasks implemented, verified, or dismissed on {date} with notes.
+          Updates on {date} · User:{" "}
+          <strong>{userFilter === "all" || !userFilter ? "All Users" : userFilter}</strong>
         </p>
       </header>
 
@@ -152,6 +180,19 @@ export default function ActivityReportPage() {
             className="bg-transparent outline-none"
           />
         </label>
+
+        <select
+          value={userFilter || "all"}
+          onChange={(e) => setUserFilter(e.target.value)}
+          className="rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-base text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+        >
+          <option value="all">All Users</option>
+          {availableUsers.map((u) => (
+            <option key={u} value={u}>
+              User: {u}
+            </option>
+          ))}
+        </select>
 
         <select
           value={projectId}
@@ -224,7 +265,8 @@ export default function ActivityReportPage() {
       ) : tasks.length === 0 ? (
         <div className="rounded-xl border border-dashed border-slate-300 bg-white p-12 text-center dark:border-slate-700 dark:bg-slate-900">
           <p className="text-base text-slate-600 dark:text-slate-400">
-            No task updates recorded for {date}.
+            No task updates recorded for {date}
+            {userFilter && userFilter !== "all" ? ` by ${userFilter}` : ""}.
           </p>
         </div>
       ) : (
@@ -247,6 +289,12 @@ export default function ActivityReportPage() {
                     >
                       {task.pillar}
                     </span>
+                    {task.updatedBy && (
+                      <span className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-0.5 text-sm font-medium text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                        <User className="h-3.5 w-3.5" />
+                        {task.updatedBy}
+                      </span>
+                    )}
                     <span className="text-sm text-slate-500 dark:text-slate-400">
                       {new Date(task.updatedAt).toLocaleTimeString([], {
                         hour: "2-digit",

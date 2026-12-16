@@ -28,6 +28,7 @@ import {
   Sun,
   Trash2,
   TrendingUp,
+  Users,
   XCircle,
 } from "lucide-react";
 
@@ -323,10 +324,11 @@ export function DashboardClient() {
         (a, b) =>
           (priorityWeight[b.priority] ?? 0) -
             (priorityWeight[a.priority] ?? 0) ||
-          b.impactScore - a.impactScore
+          b.impactScore - a.impactScore ||
+          a.id - b.id
       );
     }
-    return groups.sort((a, b) => b.maxImpact - a.maxImpact);
+    return groups.sort((a, b) => a.pageUrl.localeCompare(b.pageUrl));
   }, [tasks]);
 
   async function handleCreateProject(e: React.FormEvent) {
@@ -724,6 +726,13 @@ export function DashboardClient() {
           >
             <TrendingUp className="h-4 w-4" />
             Rank &amp; GEO
+          </Link>
+          <Link
+            href="/users"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-base font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+          >
+            <Users className="h-4 w-4" />
+            Users
           </Link>
           <button
             onClick={handleExportPdf}

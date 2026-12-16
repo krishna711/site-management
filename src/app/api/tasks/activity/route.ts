@@ -1,7 +1,8 @@
-import { and, desc, eq, gte, lt, ne, or, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, gte, lt, ne, or, type SQL } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { db } from "@/db";
-import { pages, projects, tasks } from "@/db/schema";
+import { pages, projects, tasks, users } from "@/db/schema";
+import { getAuthConfig, getCurrentUsernameFromRequest } from "@/lib/auth/session";
 
 function getDayBounds(dateStr: string): { start: Date; end: Date } {
   const match = /^\d{4}-\d{2}-\d{2}$/.test(dateStr);
@@ -18,7 +19,10 @@ export async function GET(req: Request) {
     searchParams.get("date") || new Date().toISOString().slice(0, 10);
   const projectId = searchParams.get("projectId");
   const status = searchParams.get("status");
+  const userParam = searchParams.get("user");
 
+  const currentUser = await getCurrentUsernameFromRequest(req);
+  const auth = getAuthConfig();
   const { start, end } = getDayBounds(dateParam);
 
   const conditions: SQL[] = [
@@ -46,35 +50,53 @@ export async function GET(req: Request) {
       )
     );
   } else {
-    // By default, exclude untouched "open" tasks unless they were explicitly updated
     conditions.push(ne(tasks.status, "open"));
   }
 
-  const rows = await db
-    .select({
-      id: tasks.id,
-      projectId: tasks.projectId,
-      projectName: projects.name,
-      pageId: tasks.pageId,
-      pageUrl: pages.url,
-      pillar: tasks.pillar,
-      priority: tasks.priority,
-      status: tasks.status,
-      title: tasks.title,
-      statusComment: tasks.statusComment,
-      impactScore: tasks.impactScore,
-      verifiedAt: tasks.verifiedAt,
-      updatedAt: tasks.updatedAt,
-    })
-    .from(tasks)
-    .leftJoin(pages, eq(tasks.pageId, pages.id))
-    .leftJoin(projects, eq(tasks.projectId, projects.id))
-    .where(and(...conditions))
-    .orderBy(desc(tasks.updatedAt))
-    .limit(500);
+  if (userParam && userParam !== "all") {
+    conditions.push(eq(tasks.updatedBy, userParam));
+  }
+
+  const [rows, dbUsers] = await Promise.all([
+    db
+      .select({
+        id: tasks.id,
+        projectId: tasks.projectId,
+        projectName: projects.name,
+        pageId: tasks.pageId,
+        pageUrl: pages.url,
+        pillar: tasks.pillar,
+        priority: tasks.priority,
+        status: tasks.status,
+        title: tasks.title,
+        statusComment: tasks.statusComment,
+        updatedBy: tasks.updatedBy,
+        impactScore: tasks.impactScore,
+        verifiedAt: tasks.verifiedAt,
+        updatedAt: tasks.updatedAt,
+      })
+      .from(tasks)
+      .leftJoin(pages, eq(tasks.pageId, pages.id))
+      .leftJoin(projects, eq(tasks.projectId, projects.id))
+      .where(and(...conditions))
+      .orderBy(desc(tasks.updatedAt))
+      .limit(500),
+    db
+      .select({ username: users.username })
+      .from(users)
+      .orderBy(asc(users.username)),
+  ]);
+
+  const userSet = new Set<string>([auth.username, currentUser]);
+  for (const u of dbUsers) userSet.add(u.username);
+  for (const r of rows) {
+    if (r.updatedBy) userSet.add(r.updatedBy);
+  }
 
   return NextResponse.json({
     date: dateParam,
+    currentUser,
+    users: Array.from(userSet).sort((a, b) => a.localeCompare(b)),
     tasks: rows,
   });
 }

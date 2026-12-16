@@ -51,12 +51,39 @@ export async function verifySessionToken(
   token: string | undefined,
   secret: string
 ): Promise<boolean> {
-  if (!token) return false;
+  const username = await getSessionUsername(token, secret);
+  return username !== null;
+}
+
+export async function getSessionUsername(
+  token: string | undefined,
+  secret: string
+): Promise<string | null> {
+  if (!token) return null;
   const parts = token.split(".");
-  if (parts.length !== 3) return false;
+  if (parts.length !== 3) return null;
   const [username, expStr, sig] = parts;
   const exp = Number(expStr);
-  if (!username || !Number.isFinite(exp) || Date.now() > exp) return false;
+  if (!username || !Number.isFinite(exp) || Date.now() > exp) return null;
   const expectedSig = await hmacSign(`${username}.${expStr}`, secret);
-  return sig === expectedSig;
+  return sig === expectedSig ? username : null;
+}
+
+export async function getCurrentUsernameFromRequest(
+  req: Request
+): Promise<string> {
+  const auth = getAuthConfig();
+  if (!auth.enabled) return auth.username;
+
+  const cookieHeader = req.headers.get("cookie") || "";
+  const match = cookieHeader
+    .split(";")
+    .map((c) => c.trim())
+    .find((c) => c.startsWith(`${SESSION_COOKIE_NAME}=`));
+  const token = match
+    ? decodeURIComponent(match.slice(SESSION_COOKIE_NAME.length + 1))
+    : undefined;
+
+  const username = await getSessionUsername(token, auth.secret);
+  return username || auth.username;
 }

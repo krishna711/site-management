@@ -209,7 +209,10 @@ export function evaluateRule(
   }
 }
 
-export async function verifyTaskLive(taskId: number): Promise<VerificationResult> {
+export async function verifyTaskLive(
+  taskId: number,
+  verifiedBy?: string
+): Promise<VerificationResult> {
   const [task] = await db.select().from(tasks).where(eq(tasks.id, taskId));
   if (!task) throw new Error(`Task ${taskId} not found`);
 
@@ -239,6 +242,7 @@ export async function verifyTaskLive(taskId: number): Promise<VerificationResult
     .set({
       status: result.passed ? "verified" : "failed",
       verifiedAt: result.passed ? new Date() : null,
+      ...(verifiedBy ? { updatedBy: verifiedBy } : {}),
     })
     .where(eq(tasks.id, task.id));
 

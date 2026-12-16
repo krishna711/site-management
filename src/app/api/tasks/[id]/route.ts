@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { db } from "@/db";
 import { tasks, verificationLogs } from "@/db/schema";
+import { getCurrentUsernameFromRequest } from "@/lib/auth/session";
 
 const UpdateTaskSchema = z.object({
   status: z.enum([
@@ -29,12 +30,14 @@ export async function PATCH(
 
     const body = await req.json();
     const { status, comment } = UpdateTaskSchema.parse(body);
+    const updatedBy = await getCurrentUsernameFromRequest(req);
 
     const updateValues: {
       status: typeof status;
       statusComment?: string | null;
+      updatedBy: string;
       verifiedAt?: Date | null;
-    } = { status };
+    } = { status, updatedBy };
 
     if (comment !== undefined) {
       const trimmed = comment?.trim() || null;
