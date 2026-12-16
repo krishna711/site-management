@@ -228,7 +228,19 @@ export async function verifyTaskLive(
     bypassWpRocket: project?.hasWpRocket ?? true,
   });
 
-  const result = evaluateRule(task.verificationRuleJson, crawl);
+  let rule = task.verificationRuleJson;
+  // Guard against legacy tasks where AI suggested JSON-LD schema but set robots_allows_ai
+  if (
+    rule.type === "robots_allows_ai" &&
+    /application\/ld\+json|"@context"|"@type"/i.test(task.suggestedValue)
+  ) {
+    const typeMatch = task.suggestedValue.match(/"@type"\s*:\s*"([^"]+)"/);
+    if (typeMatch?.[1]) {
+      rule = { type: "schema_type_present", expected: typeMatch[1].trim() };
+    }
+  }
+
+  const result = evaluateRule(rule, crawl);
 
   await db.insert(verificationLogs).values({
     taskId: task.id,

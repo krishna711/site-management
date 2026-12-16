@@ -317,6 +317,18 @@ async function callOpenAI(prompt: string): Promise<string> {
 function normalizeVerificationRule(task: GeneratedTask): VerificationRule {
   const rule = task.verificationRule;
   const exp = (rule.expected ?? "").trim();
+
+  // If suggestedValue is JSON-LD schema, always verify with schema_type_present
+  if (
+    /application\/ld\+json|"@context"|"@type"/i.test(task.suggestedValue) &&
+    rule.type !== "schema_type_present"
+  ) {
+    const typeMatch = task.suggestedValue.match(/"@type"\s*:\s*"([^"]+)"/);
+    if (typeMatch?.[1]) {
+      return { type: "schema_type_present", expected: typeMatch[1].trim() };
+    }
+  }
+
   const isLinkTask =
     /link|anchor/i.test(task.title) ||
     /^(?:link to|add relevant internal links)/i.test(exp);
