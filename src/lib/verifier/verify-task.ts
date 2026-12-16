@@ -109,6 +109,13 @@ export function evaluateRule(
     }
 
     case "schema_type_present": {
+      if (!expected) {
+        return {
+          passed: false,
+          observedValue: crawl.schemaTypes.join(", ") || "(none)",
+          notes: "Verification rule is missing an expected schema type.",
+        };
+      }
       const passed = crawl.schemaTypes.some(
         (t) => t.toLowerCase() === expectedLower
       );
@@ -122,6 +129,13 @@ export function evaluateRule(
     }
 
     case "heading_contains": {
+      if (!expected) {
+        return {
+          passed: false,
+          observedValue: "(empty rule)",
+          notes: "Verification rule is missing an expected heading.",
+        };
+      }
       const matched = crawl.headings.find((h) =>
         h.text.toLowerCase().includes(expectedLower)
       );
@@ -135,6 +149,13 @@ export function evaluateRule(
     }
 
     case "link_text_present": {
+      if (!expected) {
+        return {
+          passed: false,
+          observedValue: "(empty rule)",
+          notes: "Verification rule is missing an expected link anchor.",
+        };
+      }
       const matched = crawl.links.find((l) =>
         l.text.toLowerCase().includes(expectedLower)
       );
@@ -150,6 +171,13 @@ export function evaluateRule(
     }
 
     case "text_present": {
+      if (!expected) {
+        return {
+          passed: false,
+          observedValue: "(empty rule)",
+          notes: "Verification rule is missing an expected text snippet.",
+        };
+      }
       // Handle legacy AI rules that accidentally put "Link to ... such as X" in text_present
       const linkPhraseMatch = expected.match(
         /(?:such as|like)\s+['"]?([a-z0-9 &/-]{3,50})['"]?/i
@@ -209,6 +237,22 @@ export function evaluateRule(
   }
 }
 
+export function resolveEffectiveRule(
+  rule: VerificationRule,
+  suggestedValue: string
+): VerificationRule {
+  if (
+    rule.type === "robots_allows_ai" &&
+    /application\/ld\+json|"@context"|"@type"/i.test(suggestedValue)
+  ) {
+    const typeMatch = suggestedValue.match(/"@type"\s*:\s*"([^"]+)"/);
+    if (typeMatch?.[1]) {
+      return { type: "schema_type_present", expected: typeMatch[1].trim() };
+    }
+  }
+  return rule;
+}
+
 export async function verifyTaskLive(
   taskId: number,
   verifiedBy?: string
@@ -228,18 +272,10 @@ export async function verifyTaskLive(
     bypassWpRocket: project?.hasWpRocket ?? true,
   });
 
-  let rule = task.verificationRuleJson;
-  // Guard against legacy tasks where AI suggested JSON-LD schema but set robots_allows_ai
-  if (
-    rule.type === "robots_allows_ai" &&
-    /application\/ld\+json|"@context"|"@type"/i.test(task.suggestedValue)
-  ) {
-    const typeMatch = task.suggestedValue.match(/"@type"\s*:\s*"([^"]+)"/);
-    if (typeMatch?.[1]) {
-      rule = { type: "schema_type_present", expected: typeMatch[1].trim() };
-    }
-  }
-
+  const rule = resolveEffectiveRule(
+    task.verificationRuleJson,
+    task.suggestedValue
+  );
   const result = evaluateRule(rule, crawl);
 
   await db.insert(verificationLogs).values({

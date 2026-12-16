@@ -12,7 +12,7 @@ import { crawlPage } from "@/lib/crawler/page-crawler";
 import { fetchGscPageMetrics } from "@/lib/google/gsc";
 import { fetchPageSpeed } from "@/lib/google/pagespeed";
 import { generateAuditTasks } from "@/lib/ai/audit-engine";
-import { evaluateRule } from "@/lib/verifier/verify-task";
+import { evaluateRule, resolveEffectiveRule } from "@/lib/verifier/verify-task";
 import { isSameSiteDomain } from "@/lib/domain-match";
 import { isDuplicateOfExisting, type TaskComparable } from "@/lib/tasks/dedupe";
 
@@ -113,7 +113,11 @@ export async function scanAndAuditPage(projectId: number, rawUrl: string) {
       existing.status === "implemented" ||
       existing.status === "failed"
     ) {
-      const check = evaluateRule(existing.verificationRuleJson, crawl);
+      const effectiveRule = resolveEffectiveRule(
+        existing.verificationRuleJson,
+        existing.suggestedValue
+      );
+      const check = evaluateRule(effectiveRule, crawl);
       if (check.passed) {
         autoVerifiedCount++;
         existing.status = "verified";
