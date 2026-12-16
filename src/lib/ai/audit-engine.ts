@@ -202,6 +202,7 @@ ${existingTasks.map((t) => `- [${t.status}] (${t.pillar} / ${t.ruleType}) ${t.ti
     : ""
 }### INSTRUCTIONS
 Return a JSON object with a "tasks" array (between 4 and 10 high-impact tasks covering SEO, AEO, and GEO).
+- Each task MUST target a distinct issue/section — NEVER generate two tasks that rewrite the same currentValue or address the same topic (e.g. two Entity Clarity or two Meta Description tasks on the same page).
 - For SEO: Focus on high-impression/low-CTR title & meta rewrites (if GSC data exists), H1/heading alignment, canonicals, internal links, and WP Rocket CWV fixes.
 - For AEO: Focus on question-based H2s, concise 40-60 word direct-answer summary blocks, and copy-pasteable FAQPage/HowTo JSON-LD schema.
 - For GEO: Focus on entity clarity, E-E-A-T/author signals, cited stats/facts, llms.txt, and AI crawler accessibility.

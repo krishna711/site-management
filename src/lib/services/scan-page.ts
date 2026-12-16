@@ -7,56 +7,14 @@ import {
   projects,
   tasks,
   verificationLogs,
-  type VerificationRule,
 } from "@/db/schema";
 import { crawlPage } from "@/lib/crawler/page-crawler";
 import { fetchGscPageMetrics } from "@/lib/google/gsc";
 import { fetchPageSpeed } from "@/lib/google/pagespeed";
-import {
-  generateAuditTasks,
-  type GeneratedTask,
-} from "@/lib/ai/audit-engine";
+import { generateAuditTasks } from "@/lib/ai/audit-engine";
 import { evaluateRule } from "@/lib/verifier/verify-task";
 import { isSameSiteDomain } from "@/lib/domain-match";
-
-const SINGLETON_RULE_TYPES = new Set([
-  "title_contains",
-  "title_equals",
-  "meta_desc_contains",
-  "meta_desc_equals",
-  "canonical_equals",
-  "robots_allows_ai",
-  "llms_txt_present",
-  "status_code_200",
-]);
-
-function normalizeTitle(title: string): string {
-  return title.toLowerCase().replace(/[^a-z0-9]/g, "");
-}
-
-function isDuplicateTask(
-  candidate: GeneratedTask,
-  existing: {
-    pillar: string;
-    title: string;
-    verificationRuleJson: VerificationRule;
-  }[]
-): boolean {
-  const candTitle = normalizeTitle(candidate.title);
-  const candRule = candidate.verificationRule;
-  const candExpected = (candRule.expected ?? "").trim().toLowerCase();
-
-  return existing.some((ex) => {
-    if (normalizeTitle(ex.title) === candTitle) return true;
-    if (ex.pillar !== candidate.pillar) return false;
-    if (ex.verificationRuleJson.type !== candRule.type) return false;
-    if (SINGLETON_RULE_TYPES.has(candRule.type)) return true;
-    const exExpected = (ex.verificationRuleJson.expected ?? "")
-      .trim()
-      .toLowerCase();
-    return candExpected !== "" && candExpected === exExpected;
-  });
-}
+import { isDuplicateOfExisting, type TaskComparable } from "@/lib/tasks/dedupe";
 
 export async function scanAndAuditPage(projectId: number, rawUrl: string) {
   const [project] = await db
@@ -186,9 +144,10 @@ export async function scanAndAuditPage(projectId: number, rawUrl: string) {
     project.businessProfileJson
   );
 
-  const trackedExisting = existingTasks.map((t) => ({
+  const trackedExisting: TaskComparable[] = existingTasks.map((t) => ({
     pillar: t.pillar,
     title: t.title,
+    currentValue: t.currentValue,
     verificationRuleJson: t.verificationRuleJson,
   }));
 
@@ -196,7 +155,14 @@ export async function scanAndAuditPage(projectId: number, rawUrl: string) {
   let skippedDuplicates = 0;
 
   for (const t of audit.tasks) {
-    if (isDuplicateTask(t, trackedExisting)) {
+    const comparable: TaskComparable = {
+      pillar: t.pillar,
+      title: t.title,
+      currentValue: t.currentValue ?? null,
+      verificationRuleJson: t.verificationRule,
+    };
+
+    if (isDuplicateOfExisting(comparable, trackedExisting)) {
       skippedDuplicates++;
       continue;
     }
@@ -219,11 +185,7 @@ export async function scanAndAuditPage(projectId: number, rawUrl: string) {
       .$returningId();
 
     insertedTasks.push(res.id);
-    trackedExisting.push({
-      pillar: t.pillar,
-      title: t.title,
-      verificationRuleJson: t.verificationRule,
-    });
+    trackedExisting.push(comparable);
   }
 
   return {

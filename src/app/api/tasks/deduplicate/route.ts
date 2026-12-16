@@ -2,44 +2,31 @@ import { desc, inArray } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { db } from "@/db";
 import { tasks, verificationLogs } from "@/db/schema";
-
-const SINGLETON_RULE_TYPES = new Set([
-  "title_contains",
-  "title_equals",
-  "meta_desc_contains",
-  "meta_desc_equals",
-  "canonical_equals",
-  "robots_allows_ai",
-  "llms_txt_present",
-  "status_code_200",
-]);
+import { isDuplicateOfExisting, type TaskComparable } from "@/lib/tasks/dedupe";
 
 export async function POST() {
   const allTasks = await db
     .select()
     .from(tasks)
-    .orderBy(desc(tasks.createdAt));
+    .orderBy(desc(tasks.impactScore), desc(tasks.createdAt));
 
-  const seenKeys = new Set<string>();
+  const keptByPage = new Map<number, TaskComparable[]>();
   const duplicateIds: number[] = [];
 
   for (const t of allTasks) {
-    const ruleType = t.verificationRuleJson.type;
-    const expected = (t.verificationRuleJson.expected ?? "")
-      .trim()
-      .toLowerCase();
-    const normTitle = t.title.toLowerCase().replace(/[^a-z0-9]/g, "");
+    const existing = keptByPage.get(t.pageId) ?? [];
+    const comparable: TaskComparable = {
+      pillar: t.pillar,
+      title: t.title,
+      currentValue: t.currentValue,
+      verificationRuleJson: t.verificationRuleJson,
+    };
 
-    const ruleKey = SINGLETON_RULE_TYPES.has(ruleType)
-      ? `${t.pageId}:${t.pillar}:${ruleType}`
-      : expected
-        ? `${t.pageId}:${t.pillar}:${ruleType}:${expected}`
-        : `${t.pageId}:${t.pillar}:${normTitle}`;
-
-    if (seenKeys.has(ruleKey)) {
+    if (isDuplicateOfExisting(comparable, existing)) {
       duplicateIds.push(t.id);
     } else {
-      seenKeys.add(ruleKey);
+      existing.push(comparable);
+      keptByPage.set(t.pageId, existing);
     }
   }
 
