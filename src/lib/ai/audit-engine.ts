@@ -203,7 +203,7 @@ ${existingTasks.map((t) => `- [${t.status}] (${t.pillar} / ${t.ruleType}) ${t.ti
 }### INSTRUCTIONS
 Return a JSON object with a "tasks" array (between 4 and 10 high-impact tasks covering SEO, AEO, and GEO).
 - Each task MUST target a distinct issue/section — NEVER generate two tasks that rewrite the same currentValue or address the same topic (e.g. two Entity Clarity or two Meta Description tasks on the same page).
-- For SEO: Focus on high-impression/low-CTR title & meta rewrites (if GSC data exists), H1/heading alignment, canonicals, internal links, and WP Rocket CWV fixes.
+- For SEO: Focus on high-impression/low-CTR title & meta rewrites (if GSC data exists), H1/heading alignment, canonicals, internal links to OTHER pages on the site (NEVER suggest self-referencing links or #fragment anchors to the current URL), and WP Rocket CWV fixes.
 - For AEO: Focus on question-based H2s, concise 40-60 word direct-answer summary blocks, and copy-pasteable FAQPage/HowTo JSON-LD schema.
 - For GEO: Focus on entity clarity, E-E-A-T/author signals, cited stats/facts, llms.txt, and AI crawler accessibility.
 - Every task MUST include a concrete "suggestedValue" (exact rewritten text, HTML/Markdown block, or JSON-LD snippet wrapped in <script type="application/ld+json">...</script>) and a "verificationRule" from:
@@ -362,6 +362,32 @@ function normalizeVerificationRule(task: GeneratedTask): VerificationRule {
   return rule;
 }
 
+function isSelfReferencingLinkTask(task: GeneratedTask, pageUrl: string): boolean {
+  if (!/link|anchor/i.test(task.title)) return false;
+  let currentPath = "";
+  try {
+    currentPath = new URL(pageUrl).pathname.replace(/\/+$/, "").toLowerCase();
+  } catch {
+    return false;
+  }
+  const hrefMatches = Array.from(
+    task.suggestedValue.matchAll(/(?:href=['"]|\]\()(https?:\/\/[^'")\s]+|#[^'")\s]+)/gi)
+  ).map((m) => m[1]);
+
+  if (hrefMatches.length === 0) return false;
+  return hrefMatches.every((href) => {
+    if (href.startsWith("#")) return true;
+    try {
+      const targetPath = new URL(href).pathname
+        .replace(/\/+$/, "")
+        .toLowerCase();
+      return targetPath === currentPath;
+    } catch {
+      return false;
+    }
+  });
+}
+
 export async function generateAuditTasks(
   crawl: CrawlResult,
   gsc: GscPageData | null,
@@ -403,11 +429,13 @@ export async function generateAuditTasks(
     try {
       const rawJson = await run();
       const parsed = AuditOutputSchema.parse(JSON.parse(rawJson));
-      const tasks = parsed.tasks.map((t) => ({
-        ...t,
-        suggestedValue: wrapJsonLdIfNeeded(t.suggestedValue),
-        verificationRule: normalizeVerificationRule(t),
-      }));
+      const tasks = parsed.tasks
+        .filter((t) => !isSelfReferencingLinkTask(t, crawl.url))
+        .map((t) => ({
+          ...t,
+          suggestedValue: wrapJsonLdIfNeeded(t.suggestedValue),
+          verificationRule: normalizeVerificationRule(t),
+        }));
       return { tasks, source: "ai" };
     } catch (err) {
       lastError = err;
