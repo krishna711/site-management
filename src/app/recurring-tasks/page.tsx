@@ -10,6 +10,7 @@ import {
   ListChecks,
   Loader2,
   MessageSquare,
+  Pencil,
   Plus,
   Repeat,
   Trash2,
@@ -85,6 +86,18 @@ export default function RecurringTasksPage() {
   const [nextDueDate, setNextDueDate] = useState(todayLocalDate);
   const [saving, setSaving] = useState(false);
 
+  // Active tab for Group by Task Title
+  const [activeTab, setActiveTab] = useState<string>("all");
+
+  // Edit inline state
+  const [editingId, setEditingId] = useState<number | null>(null);
+  const [editTitle, setEditTitle] = useState("");
+  const [editDescription, setEditDescription] = useState("");
+  const [editFrequency, setEditFrequency] =
+    useState<RecurringTask["frequency"]>("weekly");
+  const [editDueDate, setEditDueDate] = useState("");
+  const [savingEdit, setSavingEdit] = useState(false);
+
   // Complete / Close inline comment state
   const [closingId, setClosingId] = useState<number | null>(null);
   const [closeComment, setCloseComment] = useState("");
@@ -120,6 +133,39 @@ export default function RecurringTasksPage() {
     [tasks, today]
   );
 
+  // Group tasks by normalized title; only titles with 2+ tasks become named tabs; single tasks go into "Others"
+  const { titleGroups, otherTasks } = useMemo(() => {
+    const map = new Map<string, { label: string; items: RecurringTask[] }>();
+    for (const t of tasks) {
+      const key = t.title.trim().toLowerCase();
+      const existing = map.get(key);
+      if (existing) {
+        existing.items.push(t);
+      } else {
+        map.set(key, { label: t.title.trim(), items: [t] });
+      }
+    }
+
+    const grouped: { key: string; label: string; items: RecurringTask[] }[] = [];
+    const others: RecurringTask[] = [];
+    for (const [key, value] of map.entries()) {
+      if (value.items.length >= 2) {
+        grouped.push({ key, label: value.label, items: value.items });
+      } else {
+        others.push(...value.items);
+      }
+    }
+    grouped.sort((a, b) => a.label.localeCompare(b.label));
+    return { titleGroups: grouped, otherTasks: others };
+  }, [tasks]);
+
+  const visibleTasks = useMemo(() => {
+    if (activeTab === "all") return tasks;
+    if (activeTab === "others") return otherTasks;
+    const found = titleGroups.find((g) => g.key === activeTab);
+    return found ? found.items : tasks;
+  }, [activeTab, tasks, otherTasks, titleGroups]);
+
   async function handleAddTask(e: React.FormEvent) {
     e.preventDefault();
     if (!title.trim()) return;
@@ -133,7 +179,8 @@ export default function RecurringTasksPage() {
           title,
           description: description || null,
           scope,
-          projectId: scope === "single_site" && projectId ? Number(projectId) : null,
+          projectId:
+            scope === "single_site" && projectId ? Number(projectId) : null,
           frequency,
           nextDueDate,
         }),
@@ -151,6 +198,36 @@ export default function RecurringTasksPage() {
       });
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function handleSaveEdit(taskId: number) {
+    if (!editTitle.trim()) return;
+    setSavingEdit(true);
+    setBanner(null);
+    try {
+      const res = await fetch(`/api/recurring-tasks/${taskId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: editTitle,
+          description: editDescription || null,
+          frequency: editFrequency,
+          nextDueDate: editDueDate,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "Failed to update task");
+      setEditingId(null);
+      setBanner({ type: "ok", text: "Task updated." });
+      await loadData();
+    } catch (err) {
+      setBanner({
+        type: "err",
+        text: err instanceof Error ? err.message : "Update failed",
+      });
+    } finally {
+      setSavingEdit(false);
     }
   }
 
@@ -373,22 +450,65 @@ export default function RecurringTasksPage() {
         </div>
       </form>
 
+      {/* Group by Task Title Tabs (2+ same-title tasks grouped; single-title tasks under Others) */}
+      {tasks.length > 0 && (
+        <div className="mb-5 flex flex-wrap items-center gap-2 border-b border-slate-200 pb-3 dark:border-slate-800">
+          <button
+            type="button"
+            onClick={() => setActiveTab("all")}
+            className={`rounded-lg px-3.5 py-2 text-sm font-semibold transition ${
+              activeTab === "all"
+                ? "bg-indigo-600 text-white"
+                : "border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+            }`}
+          >
+            All ({tasks.length})
+          </button>
+          {titleGroups.map((group) => (
+            <button
+              key={group.key}
+              type="button"
+              onClick={() => setActiveTab(group.key)}
+              className={`rounded-lg px-3.5 py-2 text-sm font-semibold transition ${
+                activeTab === group.key
+                  ? "bg-indigo-600 text-white"
+                  : "border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+              }`}
+            >
+              {group.label} ({group.items.length})
+            </button>
+          ))}
+          {otherTasks.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setActiveTab("others")}
+              className={`rounded-lg px-3.5 py-2 text-sm font-semibold transition ${
+                activeTab === "others"
+                  ? "bg-indigo-600 text-white"
+                  : "border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+              }`}
+            >
+              Others ({otherTasks.length})
+            </button>
+          )}
+        </div>
+      )}
+
       {/* Task List */}
       {loading ? (
         <div className="flex items-center justify-center py-16 text-base text-slate-500">
           <Loader2 className="mr-2 h-5 w-5 animate-spin" />
           Loading tasks...
         </div>
-      ) : tasks.length === 0 ? (
+      ) : visibleTasks.length === 0 ? (
         <div className="rounded-xl border border-dashed border-slate-300 bg-white p-12 text-center dark:border-slate-700 dark:bg-slate-900">
           <p className="text-base text-slate-600 dark:text-slate-400">
-            No recurring tasks yet. Add one above or click{" "}
-            <strong>Add Starter Weekly Tasks</strong>.
+            No recurring tasks in this view.
           </p>
         </div>
       ) : (
         <div className="space-y-4">
-          {tasks.map((task) => {
+          {visibleTasks.map((task) => {
             const isOverdue = task.isActive && task.nextDueDate < today;
             const isDueToday = task.isActive && task.nextDueDate === today;
 
@@ -403,80 +523,158 @@ export default function RecurringTasksPage() {
                       : "border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900"
                 }`}
               >
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div className="space-y-1.5">
-                    <div className="flex flex-wrap items-center gap-2">
-                      {!task.isActive ? (
-                        <span className="rounded-md bg-slate-200 px-2.5 py-0.5 text-xs font-semibold uppercase text-slate-700 dark:bg-slate-800 dark:text-slate-300">
-                          Completed
-                        </span>
-                      ) : isOverdue ? (
-                        <span className="rounded-md bg-rose-100 px-2.5 py-0.5 text-xs font-semibold uppercase text-rose-800 dark:bg-rose-950/80 dark:text-rose-300">
-                          Overdue
-                        </span>
-                      ) : isDueToday ? (
-                        <span className="rounded-md bg-amber-100 px-2.5 py-0.5 text-xs font-semibold uppercase text-amber-800 dark:bg-amber-950/80 dark:text-amber-300">
-                          Due Today
-                        </span>
-                      ) : (
-                        <span className="rounded-md bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold uppercase text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">
-                          Upcoming
-                        </span>
-                      )}
-
-                      <span className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-0.5 text-xs font-semibold uppercase text-slate-700 dark:bg-slate-800 dark:text-slate-300">
-                        <Repeat className="h-3 w-3" />
-                        {task.frequency}
-                      </span>
-
-                      <span className="rounded-md bg-indigo-50 px-2 py-0.5 text-xs font-medium text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
-                        {task.scope === "all_sites"
-                          ? "All Sites"
-                          : task.projectName || "Single Site"}
-                      </span>
-
-                      <span className="inline-flex items-center gap-1 text-sm text-slate-600 dark:text-slate-400">
-                        <Calendar className="h-3.5 w-3.5" />
-                        Due: <strong>{task.nextDueDate}</strong>
-                      </span>
+                {editingId === task.id ? (
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      handleSaveEdit(task.id);
+                    }}
+                    className="space-y-3"
+                  >
+                    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                      <input
+                        required
+                        value={editTitle}
+                        onChange={(e) => setEditTitle(e.target.value)}
+                        placeholder="Task Title"
+                        className="rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-base text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 sm:col-span-2"
+                      />
+                      <select
+                        value={editFrequency}
+                        onChange={(e) =>
+                          setEditFrequency(
+                            e.target.value as RecurringTask["frequency"]
+                          )
+                        }
+                        className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-base text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                      >
+                        <option value="daily">Daily</option>
+                        <option value="weekly">Weekly</option>
+                        <option value="biweekly">Every 2 Weeks</option>
+                        <option value="monthly">Monthly</option>
+                        <option value="once">One-time</option>
+                      </select>
+                      <input
+                        type="date"
+                        required
+                        value={editDueDate}
+                        onChange={(e) => setEditDueDate(e.target.value)}
+                        className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-base text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                      />
+                      <input
+                        value={editDescription}
+                        onChange={(e) => setEditDescription(e.target.value)}
+                        placeholder="Optional description"
+                        className="rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-base text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 sm:col-span-2 lg:col-span-4"
+                      />
                     </div>
-
-                    <h3 className="text-lg font-semibold text-slate-900 dark:text-slate-100">
-                      {task.title}
-                    </h3>
-                    {task.description && (
-                      <p className="text-base text-slate-600 dark:text-slate-300">
-                        {task.description}
-                      </p>
-                    )}
-                  </div>
-
-                  <div className="flex items-center gap-2">
-                    {task.isActive && (
+                    <div className="flex justify-end gap-2">
                       <button
                         type="button"
-                        onClick={() => {
-                          setClosingId(task.id);
-                          setCloseComment("");
-                        }}
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-2 text-sm font-medium text-white hover:bg-emerald-500"
+                        onClick={() => setEditingId(null)}
+                        className="rounded-lg px-3 py-1.5 text-sm text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
                       >
-                        <CheckCircle2 className="h-4 w-4" />
-                        Close / Mark Done
+                        Cancel
                       </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => handleDelete(task)}
-                      title="Delete Task"
-                      className="rounded-lg p-2 text-slate-400 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/40"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
-                  </div>
-                </div>
+                      <button
+                        type="submit"
+                        disabled={savingEdit || !editTitle.trim()}
+                        className="rounded-lg bg-indigo-600 px-4 py-1.5 text-sm font-medium text-white hover:bg-indigo-500 disabled:opacity-50"
+                      >
+                        {savingEdit ? "Saving..." : "Save Changes"}
+                      </button>
+                    </div>
+                  </form>
+                ) : (
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="space-y-2">
+                      <div className="flex flex-wrap items-center gap-2.5">
+                        {!task.isActive ? (
+                          <span className="rounded-md bg-slate-200 px-2.5 py-1 text-xs font-semibold uppercase text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                            Completed
+                          </span>
+                        ) : isOverdue ? (
+                          <span className="rounded-md bg-rose-100 px-2.5 py-1 text-xs font-semibold uppercase text-rose-800 dark:bg-rose-950/80 dark:text-rose-300">
+                            Overdue
+                          </span>
+                        ) : isDueToday ? (
+                          <span className="rounded-md bg-amber-100 px-2.5 py-1 text-xs font-semibold uppercase text-amber-800 dark:bg-amber-950/80 dark:text-amber-300">
+                            Due Today
+                          </span>
+                        ) : (
+                          <span className="rounded-md bg-emerald-100 px-2.5 py-1 text-xs font-semibold uppercase text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">
+                            Upcoming
+                          </span>
+                        )}
 
-                {closingId === task.id && (
+                        <span className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2.5 py-1 text-xs font-semibold uppercase text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                          <Repeat className="h-3.5 w-3.5" />
+                          {task.frequency}
+                        </span>
+
+                        <span className="rounded-md bg-indigo-50 px-3 py-1 text-base font-semibold text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
+                          {task.scope === "all_sites"
+                            ? "All Sites"
+                            : task.projectName || "Single Site"}
+                        </span>
+
+                        <span className="inline-flex items-center gap-1.5 text-base font-medium text-slate-700 dark:text-slate-200">
+                          <Calendar className="h-4 w-4 text-slate-500" />
+                          Due: <strong>{task.nextDueDate}</strong>
+                        </span>
+                      </div>
+
+                      <h3 className="text-lg font-semibold text-slate-900 dark:text-slate-100">
+                        {task.title}
+                      </h3>
+                      {task.description && (
+                        <p className="text-base text-slate-600 dark:text-slate-300">
+                          {task.description}
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      {task.isActive && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setClosingId(task.id);
+                            setCloseComment("");
+                          }}
+                          className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-2 text-sm font-medium text-white hover:bg-emerald-500"
+                        >
+                          <CheckCircle2 className="h-4 w-4" />
+                          Close / Mark Done
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        title="Edit Task"
+                        onClick={() => {
+                          setEditingId(task.id);
+                          setEditTitle(task.title);
+                          setEditDescription(task.description ?? "");
+                          setEditFrequency(task.frequency);
+                          setEditDueDate(task.nextDueDate);
+                        }}
+                        className="rounded-lg p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+                      >
+                        <Pencil className="h-4 w-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDelete(task)}
+                        title="Delete Task"
+                        className="rounded-lg p-2 text-slate-400 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/40"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {closingId === task.id && editingId !== task.id && (
                   <form
                     onSubmit={(e) => {
                       e.preventDefault();
@@ -508,7 +706,7 @@ export default function RecurringTasksPage() {
                   </form>
                 )}
 
-                {task.lastCompletedAt && (
+                {task.lastCompletedAt && editingId !== task.id && (
                   <div className="mt-3 flex flex-wrap items-center gap-2 text-sm text-slate-500 dark:text-slate-400">
                     <span>
                       Last done:{" "}
