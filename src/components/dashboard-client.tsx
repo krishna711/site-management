@@ -702,10 +702,10 @@ export function DashboardClient() {
   return (
     <div className="mx-auto w-[95%] py-8 lg:w-[80%]">
       {/* Header */}
-      <header className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+      <header className="mb-8 flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
         <a
           href="/"
-          className="group inline-flex items-center gap-3 rounded-xl focus:outline-none"
+          className="group inline-flex shrink-0 items-center gap-3 rounded-xl focus:outline-none"
           title="SEO · AEO · GEO Implementation Manager — Reload Dashboard"
           aria-label="SEO · AEO · GEO Implementation Manager"
         >
@@ -724,17 +724,15 @@ export function DashboardClient() {
               <circle cx="9" cy="11" r="1.2" fill="currentColor" stroke="none" />
             </svg>
           </div>
-          <p className="text-sm text-slate-600 dark:text-slate-400">
-            {projects.length} WordPress{" "}
-            {projects.length === 1 ? "site" : "sites"} · AI-grounded
-            suggestions &amp; live verification
+          <p className="hidden whitespace-nowrap text-sm text-slate-600 dark:text-slate-400 2xl:block">
+            {projects.length} WordPress {projects.length === 1 ? "site" : "sites"}
           </p>
         </a>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center justify-end gap-2">
           <button
             onClick={toggleTheme}
             title={darkMode ? "Switch to Light Mode" : "Switch to Dark Mode"}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-base font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+            className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
           >
             {darkMode ? (
               <Sun className="h-4 w-4 text-amber-400" />
@@ -745,7 +743,7 @@ export function DashboardClient() {
           </button>
           <Link
             href="/recurring-tasks"
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-base font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+            className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
           >
             <ListChecks className="h-4 w-4" />
             <span>Tasks</span>
@@ -760,7 +758,7 @@ export function DashboardClient() {
             <button
               type="button"
               onClick={() => setShowToolsMenu((v) => !v)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-base font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+              className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
             >
               <span>Reports &amp; Tools</span>
               <ChevronDown className="h-4 w-4" />
@@ -797,7 +795,7 @@ export function DashboardClient() {
           </div>
           <Link
             href="/users"
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-base font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+            className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
           >
             <Users className="h-4 w-4" />
             Users
@@ -805,28 +803,28 @@ export function DashboardClient() {
           <button
             onClick={handleExportPdf}
             disabled={tasks.length === 0}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-base font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+            className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
           >
             <FileDown className="h-4 w-4" />
             Export PDF
           </button>
           <button
             onClick={loadData}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-base font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+            className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
           >
             <RefreshCw className="h-4 w-4" />
             Refresh
           </button>
           <button
             onClick={() => setShowManageSites((v) => !v)}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-base font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+            className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
           >
             <Globe className="h-4 w-4" />
             Manage Sites
           </button>
           <button
             onClick={() => setShowAddProject((v) => !v)}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-4 py-2 text-base font-medium text-white hover:bg-slate-800 dark:bg-indigo-600 dark:hover:bg-indigo-500"
+            className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg bg-slate-900 px-3.5 py-2 text-sm font-medium text-white hover:bg-slate-800 dark:bg-indigo-600 dark:hover:bg-indigo-500"
           >
             <Plus className="h-4 w-4" />
             Add WordPress Site
