@@ -237,7 +237,7 @@ export default function TrackingPage() {
   }
 
   return (
-    <div className="mx-auto w-[95%] max-w-[1400px] py-8 lg:w-[80%]">
+    <div className="mx-auto w-[95%] py-8 lg:w-[80%]">
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <Link
           href="/"

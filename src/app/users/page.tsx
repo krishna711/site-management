@@ -81,7 +81,7 @@ export default function UsersPage() {
   }
 
   return (
-    <div className="mx-auto w-[95%] max-w-[1000px] py-8 lg:w-[80%]">
+    <div className="mx-auto w-[95%] py-8 lg:w-[80%]">
       <div className="mb-6">
         <Link
           href="/"

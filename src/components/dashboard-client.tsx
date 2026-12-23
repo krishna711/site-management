@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { wrapJsonLdIfNeeded } from "@/lib/format-schema";
 import {
+  Bell,
   CalendarCheck,
   CheckCircle2,
   ChevronDown,
@@ -14,6 +15,7 @@ import {
   FileDown,
   Globe,
   Layers,
+  ListChecks,
   Loader2,
   LogOut,
   MessageSquare,
@@ -173,6 +175,41 @@ export function DashboardClient() {
   const [expandedPages, setExpandedPages] = useState<Record<string, boolean>>(
     {}
   );
+  const [showToolsMenu, setShowToolsMenu] = useState(false);
+  const [dueRecurring, setDueRecurring] = useState<{
+    count: number;
+    titles: string[];
+  }>({ count: 0, titles: [] });
+  const toolsMenuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    function handleOutsideClick(e: MouseEvent) {
+      if (
+        toolsMenuRef.current &&
+        !toolsMenuRef.current.contains(e.target as Node)
+      ) {
+        setShowToolsMenu(false);
+      }
+    }
+    document.addEventListener("mousedown", handleOutsideClick);
+    return () => document.removeEventListener("mousedown", handleOutsideClick);
+  }, []);
+
+  useEffect(() => {
+    fetch("/api/recurring-tasks")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((json) => {
+        if (json && typeof json.dueCount === "number") {
+          setDueRecurring({
+            count: json.dueCount,
+            titles: json.dueTitles ?? [],
+          });
+        }
+      })
+      .catch(() => {
+        // Ignore if table not yet pushed
+      });
+  }, []);
 
   useEffect(() => {
     setDarkMode(document.documentElement.classList.contains("dark"));
@@ -663,7 +700,7 @@ export function DashboardClient() {
   }
 
   return (
-    <div className="mx-auto w-[95%] max-w-[1600px] py-8 lg:w-[80%]">
+    <div className="mx-auto w-[95%] py-8 lg:w-[80%]">
       {/* Header */}
       <header className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <a
@@ -707,26 +744,57 @@ export function DashboardClient() {
             <span>{darkMode ? "Light" : "Dark"}</span>
           </button>
           <Link
-            href="/activity"
+            href="/recurring-tasks"
             className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-base font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
           >
-            <CalendarCheck className="h-4 w-4" />
-            Activity Report
+            <ListChecks className="h-4 w-4" />
+            <span>Tasks</span>
+            {dueRecurring.count > 0 && (
+              <span className="rounded-full bg-amber-500 px-2 py-0.5 text-xs font-bold text-white">
+                {dueRecurring.count}
+              </span>
+            )}
           </Link>
-          <Link
-            href="/notes"
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-base font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
-          >
-            <StickyNote className="h-4 w-4" />
-            Notes
-          </Link>
-          <Link
-            href="/tracking"
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-base font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
-          >
-            <TrendingUp className="h-4 w-4" />
-            Rank &amp; GEO
-          </Link>
+
+          <div ref={toolsMenuRef} className="relative">
+            <button
+              type="button"
+              onClick={() => setShowToolsMenu((v) => !v)}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-base font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+            >
+              <span>Reports &amp; Tools</span>
+              <ChevronDown className="h-4 w-4" />
+            </button>
+
+            {showToolsMenu && (
+              <div className="absolute right-0 z-30 mt-2 w-56 overflow-hidden rounded-xl border border-slate-200 bg-white py-1.5 shadow-lg dark:border-slate-700 dark:bg-slate-900">
+                <Link
+                  href="/activity"
+                  onClick={() => setShowToolsMenu(false)}
+                  className="flex items-center gap-2.5 px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
+                >
+                  <CalendarCheck className="h-4 w-4 text-indigo-500" />
+                  Activity Report
+                </Link>
+                <Link
+                  href="/notes"
+                  onClick={() => setShowToolsMenu(false)}
+                  className="flex items-center gap-2.5 px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
+                >
+                  <StickyNote className="h-4 w-4 text-amber-500" />
+                  Notes
+                </Link>
+                <Link
+                  href="/tracking"
+                  onClick={() => setShowToolsMenu(false)}
+                  className="flex items-center gap-2.5 px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
+                >
+                  <TrendingUp className="h-4 w-4 text-emerald-500" />
+                  Rank &amp; GEO
+                </Link>
+              </div>
+            )}
+          </div>
           <Link
             href="/users"
             className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-base font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
@@ -772,6 +840,28 @@ export function DashboardClient() {
           </button>
         </div>
       </header>
+
+      {dueRecurring.count > 0 && (
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-base text-amber-950 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-200">
+          <div className="flex items-center gap-2.5">
+            <Bell className="h-5 w-5 shrink-0 text-amber-600 dark:text-amber-400" />
+            <span>
+              <strong>{dueRecurring.count}</strong> recurring{" "}
+              {dueRecurring.count === 1 ? "task is" : "tasks are"} due today or
+              overdue
+              {dueRecurring.titles.length > 0
+                ? `: ${dueRecurring.titles.join(", ")}`
+                : ""}
+            </span>
+          </div>
+          <Link
+            href="/recurring-tasks"
+            className="rounded-lg bg-amber-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-amber-500"
+          >
+            Open Tasks
+          </Link>
+        </div>
+      )}
 
       {banner && (
         <div

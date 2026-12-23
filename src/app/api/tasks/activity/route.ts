@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, gte, lt, ne, or, type SQL } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { db } from "@/db";
-import { pages, projects, tasks, users } from "@/db/schema";
+import { pages, projects, recurringTaskLogs, tasks, users } from "@/db/schema";
 import { getAuthConfig, getCurrentUsernameFromRequest } from "@/lib/auth/session";
 
 function getDayBounds(dateStr: string): { start: Date; end: Date } {
@@ -32,8 +32,16 @@ export async function GET(req: Request) {
     )!,
   ];
 
+  const recurringConditions: SQL[] = [
+    and(
+      gte(recurringTaskLogs.completedAt, start),
+      lt(recurringTaskLogs.completedAt, end)
+    )!,
+  ];
+
   if (projectId && projectId !== "all") {
     conditions.push(eq(tasks.projectId, Number(projectId)));
+    recurringConditions.push(eq(recurringTaskLogs.projectId, Number(projectId)));
   }
 
   if (status && status !== "all") {
@@ -55,9 +63,10 @@ export async function GET(req: Request) {
 
   if (userParam && userParam !== "all") {
     conditions.push(eq(tasks.updatedBy, userParam));
+    recurringConditions.push(eq(recurringTaskLogs.completedBy, userParam));
   }
 
-  const [rows, dbUsers] = await Promise.all([
+  const [rows, recLogs, dbUsers] = await Promise.all([
     db
       .select({
         id: tasks.id,
@@ -81,6 +90,26 @@ export async function GET(req: Request) {
       .where(and(...conditions))
       .orderBy(desc(tasks.updatedAt))
       .limit(500),
+    status && status !== "all" && status !== "verified"
+      ? Promise.resolve([])
+      : db
+          .select({
+            id: recurringTaskLogs.id,
+            recurringTaskId: recurringTaskLogs.recurringTaskId,
+            projectId: recurringTaskLogs.projectId,
+            projectName: projects.name,
+            title: recurringTaskLogs.title,
+            completedBy: recurringTaskLogs.completedBy,
+            comment: recurringTaskLogs.comment,
+            dueDate: recurringTaskLogs.dueDate,
+            nextDueDate: recurringTaskLogs.nextDueDate,
+            completedAt: recurringTaskLogs.completedAt,
+          })
+          .from(recurringTaskLogs)
+          .leftJoin(projects, eq(recurringTaskLogs.projectId, projects.id))
+          .where(and(...recurringConditions))
+          .orderBy(desc(recurringTaskLogs.completedAt))
+          .limit(200),
     db
       .select({ username: users.username })
       .from(users)
@@ -92,11 +121,15 @@ export async function GET(req: Request) {
   for (const r of rows) {
     if (r.updatedBy) userSet.add(r.updatedBy);
   }
+  for (const r of recLogs) {
+    if (r.completedBy) userSet.add(r.completedBy);
+  }
 
   return NextResponse.json({
     date: dateParam,
     currentUser,
     users: Array.from(userSet).sort((a, b) => a.localeCompare(b)),
     tasks: rows,
+    recurringLogs: recLogs,
   });
 }

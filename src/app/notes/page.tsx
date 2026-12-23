@@ -129,7 +129,7 @@ export default function NotesPage() {
   }
 
   return (
-    <div className="mx-auto w-[95%] max-w-[1200px] py-8 lg:w-[80%]">
+    <div className="mx-auto w-[95%] py-8 lg:w-[80%]">
       <div className="mb-6 flex items-center justify-between">
         <Link
           href="/"

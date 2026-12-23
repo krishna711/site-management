@@ -199,3 +199,41 @@ export const users = mysqlTable("users", {
   role: mysqlEnum("role", ["admin", "member"]).default("member").notNull(),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
+
+export const recurringTasks = mysqlTable("recurring_tasks", {
+  id: serial("id").primaryKey(),
+  title: varchar("title", { length: 255 }).notNull(),
+  description: text("description"),
+  scope: mysqlEnum("scope", ["all_sites", "single_site"])
+    .default("all_sites")
+    .notNull(),
+  projectId: int("project_id"),
+  frequency: mysqlEnum("frequency", [
+    "daily",
+    "weekly",
+    "biweekly",
+    "monthly",
+    "once",
+  ])
+    .default("weekly")
+    .notNull(),
+  nextDueDate: varchar("next_due_date", { length: 10 }).notNull(),
+  lastCompletedAt: timestamp("last_completed_at"),
+  lastCompletedBy: varchar("last_completed_by", { length: 100 }),
+  lastComment: text("last_comment"),
+  isActive: boolean("is_active").default(true).notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().onUpdateNow().notNull(),
+});
+
+export const recurringTaskLogs = mysqlTable("recurring_task_logs", {
+  id: serial("id").primaryKey(),
+  recurringTaskId: int("recurring_task_id").notNull(),
+  projectId: int("project_id"),
+  title: varchar("title", { length: 255 }).notNull(),
+  completedBy: varchar("completed_by", { length: 100 }).notNull(),
+  comment: text("comment"),
+  dueDate: varchar("due_date", { length: 10 }).notNull(),
+  nextDueDate: varchar("next_due_date", { length: 10 }),
+  completedAt: timestamp("completed_at").defaultNow().notNull(),
+});
